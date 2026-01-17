@@ -29,18 +29,21 @@ export async function apiClient<T = unknown>(endpoint: string, options: ApiOptio
 export interface LoginResponse {
   access_token: string;
   token_type: string;
-  user: {
-    id: string;
-    email: string;
-    full_name: string;
-    role: string;
-    is_active: boolean;
-  };
+  message?: string;
+  user?: UserInfo;
 }
 
-export const adminLogin = async (email: string, password: string): Promise<LoginResponse> => {
+export interface UserInfo {
+  id: string;
+  email: string;
+  full_name: string;
+  role: string;
+  is_active: boolean;
+}
+
+export const adminLogin = async (email: string, password: string): Promise<{ access_token: string; user: UserInfo }> => {
   const formData = new URLSearchParams();
-  formData.append('username', email);
+  formData.append('email', email);
   formData.append('password', password);
 
   const response = await fetch(`${API_URL}/auth/login`, {
@@ -56,7 +59,17 @@ export const adminLogin = async (email: string, password: string): Promise<Login
     throw new Error(error.detail || 'Login failed');
   }
 
-  return response.json();
+  const data: LoginResponse = await response.json();
+  
+  // User info is now included in the login response
+  if (!data.user) {
+    throw new Error('User info not found in response');
+  }
+  
+  return {
+    access_token: data.access_token,
+    user: data.user,
+  };
 };
 
 // Students/Users
