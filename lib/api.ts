@@ -283,6 +283,18 @@ export const deleteLesson = (lessonId: string): Promise<{ message: string }> =>
   });
 
 // Enrollments
+export interface EnrollmentUser {
+  id: string;
+  email: string;
+  full_name: string;
+}
+
+export interface EnrollmentCourse {
+  id: string;
+  title: string;
+  price: number;
+}
+
 export interface Enrollment {
   id: string;
   user_id: string;
@@ -291,18 +303,23 @@ export interface Enrollment {
   payment_proof_file: string | null;
   remarks: string | null;
   created_at: string;
+  user: EnrollmentUser | null;
+  course: EnrollmentCourse | null;
 }
 
 export interface EnrollmentListResponse {
   message: string;
   data: {
-    data: Enrollment[];
+    enrollments: Enrollment[];
     pagination: Pagination;
   };
 }
 
-export const getEnrollments = (page: number = 1, pageSize: number = 10, courseId?: string): Promise<EnrollmentListResponse> => {
+export const getEnrollments = (page: number = 1, pageSize: number = 10, status?: string, courseId?: string): Promise<EnrollmentListResponse> => {
   let url = `/enrollments?page=${page}&page_size=${pageSize}`;
+  if (status) {
+    url += `&status=${status}`;
+  }
   if (courseId) {
     url += `&course_id=${courseId}`;
   }
