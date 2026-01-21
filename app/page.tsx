@@ -20,16 +20,16 @@ export default function AdminLoginPage() {
     try {
       const data = await adminLogin(email, password);
 
-      if (data.user.role !== 'admin') {
+      if (data.user.role.toLowerCase() !== 'admin') {
         setError('Access denied. Admin privileges required.');
+        setLoading(false);
         return;
       }
 
       setAuthData(data.access_token, data.user);
-      router.push('/dashboard');
+      router.replace('/dashboard');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Invalid credentials');
-    } finally {
       setLoading(false);
     }
   };
