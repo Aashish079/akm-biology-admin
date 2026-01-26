@@ -4,6 +4,17 @@ interface ApiOptions extends RequestInit {
   skipAuth?: boolean;
 }
 
+// Get or create device ID
+export const getDeviceId = (): string => {
+  if (typeof window === 'undefined') return 'server';
+  let deviceId = localStorage.getItem('device_id');
+  if (!deviceId) {
+    deviceId = crypto.randomUUID();
+    localStorage.setItem('device_id', deviceId);
+  }
+  return deviceId;
+};
+
 export async function apiClient<T = unknown>(endpoint: string, options: ApiOptions = {}): Promise<T> {
   const { skipAuth = false, ...fetchOptions } = options;
   const token = typeof window !== 'undefined' ? localStorage.getItem('admin_token') : null;
@@ -42,19 +53,11 @@ export interface UserInfo {
 }
 
 export const adminLogin = async (email: string, password: string): Promise<{ access_token: string; user: UserInfo }> => {
-  const deviceId = typeof window !== 'undefined'
-    ? (localStorage.getItem('device_id') || (() => {
-        const id = crypto.randomUUID();
-        localStorage.setItem('device_id', id);
-        return id;
-      })())
-    : 'dev';
-
   const response = await fetch(`${API_URL}/auth/login`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'X-Device-ID': deviceId,
+      'X-Device-ID': getDeviceId(),
       'User-Agent': typeof navigator !== 'undefined' ? navigator.userAgent : 'node',
     },
     body: JSON.stringify({ email, password }),
@@ -73,6 +76,29 @@ export const adminLogin = async (email: string, password: string): Promise<{ acc
     access_token: result.data.access_token,
     user: result.data.user,
   };
+};
+
+export const adminLogout = async (): Promise<void> => {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('admin_token') : null;
+
+  try {
+    await fetch(`${API_URL}/auth/logout`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Device-ID': getDeviceId(),
+        ...(token && { Authorization: `Bearer ${token}` }),
+      },
+      body: JSON.stringify({}),
+    });
+  } catch {
+    // Ignore errors - we still want to clear local data
+  } finally {
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('admin_token');
+      localStorage.removeItem('admin_user');
+    }
+  }
 };
 
 // Students/Users
@@ -233,7 +259,8 @@ export const createLesson = async (
   courseId: string,
   data: { title: string; description?: string },
   videoFiles?: File[],
-  noteFiles?: File[]
+  noteFiles?: File[],
+  onProgress?: (percent: number) => void
 ): Promise<LessonResponse> => {
   const token = typeof window !== 'undefined' ? localStorage.getItem('admin_token') : null;
 
@@ -255,20 +282,70 @@ export const createLesson = async (
     });
   }
 
-  const response = await fetch(`${API_URL}/lessons/course/${courseId}`, {
-    method: 'POST',
-    headers: {
-      ...(token && { Authorization: `Bearer ${token}` }),
-    },
-    body: formData,
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    let simulationInterval: ReturnType<typeof setInterval> | null = null;
+    let currentProgress = 0;
+
+    // Phase 1: Browser → Backend upload (0-70%)
+    xhr.upload.addEventListener('progress', (e) => {
+      if (e.lengthComputable && onProgress) {
+        // Scale actual upload to 0-70%
+        currentProgress = Math.round((e.loaded / e.total) * 70);
+        onProgress(currentProgress);
+      }
+    });
+
+    // Phase 2: When upload completes, simulate progress while backend processes
+    xhr.upload.addEventListener('load', () => {
+      if (onProgress && currentProgress < 70) {
+        currentProgress = 70;
+        onProgress(70);
+      }
+      // Simulate 70-95% while waiting for backend to upload to Bunny.net
+      simulationInterval = setInterval(() => {
+        if (currentProgress < 95) {
+          currentProgress += 1;
+          onProgress?.(currentProgress);
+        }
+      }, 500); // Increment every 500ms
+    });
+
+    xhr.addEventListener('load', () => {
+      // Clear simulation and jump to 100%
+      if (simulationInterval) clearInterval(simulationInterval);
+      onProgress?.(100);
+
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          resolve(JSON.parse(xhr.responseText));
+        } catch {
+          reject(new Error('Invalid response from server'));
+        }
+      } else {
+        try {
+          const error = JSON.parse(xhr.responseText);
+          reject(new Error(error.detail || 'Failed to create lesson'));
+        } catch {
+          reject(new Error(`Failed to create lesson (${xhr.status})`));
+        }
+      }
+    });
+
+    xhr.addEventListener('error', () => {
+      if (simulationInterval) clearInterval(simulationInterval);
+      reject(new Error('Network error - please check your connection'));
+    });
+    xhr.addEventListener('timeout', () => {
+      if (simulationInterval) clearInterval(simulationInterval);
+      reject(new Error('Upload timed out - please try again'));
+    });
+
+    xhr.open('POST', `${API_URL}/lessons/course/${courseId}`);
+    xhr.timeout = 600000; // 10 minute timeout for large video uploads
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.send(formData);
   });
-
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({ detail: 'Failed to create lesson' }));
-    throw new Error(error.detail || 'Failed to create lesson');
-  }
-
-  return response.json();
 };
 
 export const updateLesson = (lessonId: string, data: { title?: string; description?: string }): Promise<LessonResponse> =>
@@ -334,6 +411,11 @@ export const approveEnrollment = (enrollmentId: string, approved: boolean, remar
 
 // Static file URL helper
 export const getStaticUrl = (path: string): string => {
+  // If it's already a full URL (CloudFront/S3), return as-is
+  if (path.startsWith('http://') || path.startsWith('https://')) {
+    return path;
+  }
+  // Local static files
   if (path.startsWith('/static/')) {
     return `${API_URL}${path}`;
   }

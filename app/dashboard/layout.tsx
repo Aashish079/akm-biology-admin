@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { getStoredUser, clearAuthData, AdminUser } from '@/lib/auth';
+import { getStoredUser, AdminUser } from '@/lib/auth';
+import { adminLogout } from '@/lib/api';
 
 const navItems = [
   { href: '/dashboard', label: 'Overview', icon: '📊' },
@@ -29,8 +30,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     setUser(storedUser);
   }, [router]);
 
-  const handleLogout = () => {
-    clearAuthData();
+  const handleLogout = async () => {
+    await adminLogout();
     router.push('/');
   };
 

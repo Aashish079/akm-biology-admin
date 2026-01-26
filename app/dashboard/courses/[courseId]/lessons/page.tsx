@@ -29,6 +29,9 @@ export default function LessonsPage() {
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  // Upload progress
+  const [uploadProgress, setUploadProgress] = useState(0);
+
   useEffect(() => {
     fetchData();
   }, [courseId]);
@@ -73,6 +76,7 @@ export default function LessonsPage() {
     e.preventDefault();
     setSubmitting(true);
     setError('');
+    setUploadProgress(0);
 
     try {
       if (editingLesson) {
@@ -82,15 +86,29 @@ export default function LessonsPage() {
           courseId,
           formData,
           videoFiles.length > 0 ? videoFiles : undefined,
-          noteFiles.length > 0 ? noteFiles : undefined
+          noteFiles.length > 0 ? noteFiles : undefined,
+          (percent) => setUploadProgress(percent)
         );
       }
       setShowModal(false);
       fetchData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Operation failed');
+      if (err instanceof Error) {
+        if (err.message.includes('Network')) {
+          setError('Network error - please check your connection and try again');
+        } else if (err.message.includes('413')) {
+          setError('File too large - please reduce video file size');
+        } else if (err.message.includes('timeout')) {
+          setError('Upload timed out - please try with a smaller file or check your connection');
+        } else {
+          setError(err.message);
+        }
+      } else {
+        setError('Operation failed');
+      }
     } finally {
       setSubmitting(false);
+      setUploadProgress(0);
     }
   };
 
@@ -355,7 +373,8 @@ export default function LessonsPage() {
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="flex-1 py-3 bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 transition-colors"
+                  disabled={submitting}
+                  className="flex-1 py-3 bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 transition-colors disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -364,9 +383,24 @@ export default function LessonsPage() {
                   disabled={submitting}
                   className="flex-1 py-3 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors disabled:opacity-50"
                 >
-                  {submitting ? 'Saving...' : editingLesson ? 'Update' : 'Create'}
+                  {submitting ? 'Uploading...' : editingLesson ? 'Update' : 'Create'}
                 </button>
               </div>
+
+              {submitting && uploadProgress > 0 && (
+                <div className="mt-4">
+                  <div className="flex justify-between text-sm text-gray-400 mb-1">
+                    <span>Uploading files...</span>
+                    <span>{uploadProgress}%</span>
+                  </div>
+                  <div className="w-full bg-gray-700 rounded-full h-2">
+                    <div
+                      className="bg-emerald-500 h-2 rounded-full transition-all duration-300"
+                      style={{ width: `${uploadProgress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
             </form>
           </div>
         </div>
