@@ -1,15 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { getStudents, verifyStudent, Student, Pagination } from '@/lib/api';
+import { getEnrollments, approveEnrollment, Enrollment, Pagination } from '@/lib/api';
 import Image from 'next/image';
 
 export default function PaymentsPage() {
-  const [students, setStudents] = useState<Student[]>([]);
+  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [pagination, setPagination] = useState<Pagination | null>(null);
   const [loading, setLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
-  const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
+  const [selectedEnrollment, setSelectedEnrollment] = useState<Enrollment | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
   const [showRejectModal, setShowRejectModal] = useState(false);
@@ -21,9 +21,9 @@ export default function PaymentsPage() {
   const fetchPendingPayments = async () => {
     setLoading(true);
     try {
-      const data = await getStudents(currentPage, 10, 'pending');
-      setStudents(data.data);
-      setPagination(data.pagination);
+      const data = await getEnrollments(currentPage, 10, 'pending');
+      setEnrollments(data.data.enrollments);
+      setPagination(data.data.pagination);
     } catch (error) {
       console.error('Failed to fetch payments:', error);
     } finally {
@@ -31,12 +31,12 @@ export default function PaymentsPage() {
     }
   };
 
-  const handleApprove = async (student: Student) => {
+  const handleApprove = async (enrollment: Enrollment) => {
     setActionLoading(true);
     try {
-      await verifyStudent(student.id, 'approve');
+      await approveEnrollment(enrollment.id, true);
       fetchPendingPayments();
-      setSelectedStudent(null);
+      setSelectedEnrollment(null);
     } catch (error) {
       console.error('Failed to approve:', error);
     } finally {
@@ -45,12 +45,12 @@ export default function PaymentsPage() {
   };
 
   const handleReject = async () => {
-    if (!selectedStudent) return;
+    if (!selectedEnrollment) return;
     setActionLoading(true);
     try {
-      await verifyStudent(selectedStudent.id, 'reject', rejectReason);
+      await approveEnrollment(selectedEnrollment.id, false, rejectReason);
       fetchPendingPayments();
-      setSelectedStudent(null);
+      setSelectedEnrollment(null);
       setShowRejectModal(false);
       setRejectReason('');
     } catch (error) {
@@ -60,7 +60,11 @@ export default function PaymentsPage() {
     }
   };
 
-  const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
+  const getImageUrl = (filePath: string | null) => {
+    if (!filePath) return null;
+    if (filePath.startsWith('http')) return filePath;
+    return `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}${filePath}`;
+  };
 
   if (loading) {
     return (
@@ -79,7 +83,7 @@ export default function PaymentsPage() {
         </p>
       </div>
 
-      {students.length === 0 ? (
+      {enrollments.length === 0 ? (
         <div className="bg-gray-800 rounded-xl p-12 text-center">
           <div className="text-5xl mb-4">🎉</div>
           <h2 className="text-xl font-semibold text-white mb-2">All Caught Up!</h2>
@@ -87,21 +91,21 @@ export default function PaymentsPage() {
         </div>
       ) : (
         <div className="grid gap-6">
-          {students.map((student) => (
+          {enrollments.map((enrollment) => (
             <div
-              key={student.id}
+              key={enrollment.id}
               className="bg-gray-800 rounded-xl p-6 flex flex-col lg:flex-row gap-6"
             >
               {/* Payment Proof Image */}
               <div className="lg:w-80 flex-shrink-0">
-                {student.payment_proof?.file_path ? (
+                {enrollment.payment_proof_file ? (
                   <Image
-                    src={`${API_URL}/static/${student.payment_proof.file_path}`}
+                    src={getImageUrl(enrollment.payment_proof_file) || ''}
                     alt="Payment proof"
                     width={320}
                     height={240}
                     className="w-full h-48 object-cover rounded-lg cursor-pointer hover:opacity-90 transition"
-                    onClick={() => setSelectedStudent(student)}
+                    onClick={() => setSelectedEnrollment(enrollment)}
                   />
                 ) : (
                   <div className="w-full h-48 bg-gray-700 rounded-lg flex items-center justify-center">
@@ -115,9 +119,9 @@ export default function PaymentsPage() {
                 <div className="flex justify-between items-start mb-4">
                   <div>
                     <h3 className="text-lg font-semibold text-white">
-                      {student.full_name}
+                      {enrollment.user?.full_name || 'Unknown User'}
                     </h3>
-                    <p className="text-gray-400">{student.email}</p>
+                    <p className="text-gray-400">{enrollment.user?.email || 'No email'}</p>
                   </div>
                   <span className="px-3 py-1 bg-yellow-500/20 text-yellow-400 text-sm rounded-full">
                     Pending Review
@@ -126,42 +130,42 @@ export default function PaymentsPage() {
 
                 <div className="grid grid-cols-2 gap-4 mb-6">
                   <div>
-                    <p className="text-gray-500 text-sm">Phone</p>
+                    <p className="text-gray-500 text-sm">Course</p>
                     <p className="text-gray-300">
-                      {student.student_profile?.phone || 'Not provided'}
+                      {enrollment.course?.title || 'Unknown Course'}
                     </p>
                   </div>
                   <div>
-                    <p className="text-gray-500 text-sm">Location</p>
+                    <p className="text-gray-500 text-sm">Price</p>
                     <p className="text-gray-300">
-                      {student.student_profile?.location || 'Not provided'}
+                      {enrollment.course?.price ? `Rs. ${enrollment.course.price}` : '-'}
                     </p>
                   </div>
                   <div>
                     <p className="text-gray-500 text-sm">Submitted</p>
                     <p className="text-gray-300">
-                      {student.payment_proof?.submitted_at
-                        ? new Date(student.payment_proof.submitted_at).toLocaleString()
+                      {enrollment.created_at
+                        ? new Date(enrollment.created_at).toLocaleString()
                         : '-'}
                     </p>
                   </div>
                   <div>
-                    <p className="text-gray-500 text-sm">Registered</p>
-                    <p className="text-gray-300">
-                      {new Date(student.created_at).toLocaleDateString()}
+                    <p className="text-gray-500 text-sm">Status</p>
+                    <p className="text-gray-300 capitalize">
+                      {enrollment.status}
                     </p>
                   </div>
                 </div>
 
                 <div className="flex gap-3">
                   <button
-                    onClick={() => setSelectedStudent(student)}
+                    onClick={() => setSelectedEnrollment(enrollment)}
                     className="px-4 py-2 bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 transition"
                   >
                     View Full Image
                   </button>
                   <button
-                    onClick={() => handleApprove(student)}
+                    onClick={() => handleApprove(enrollment)}
                     disabled={actionLoading}
                     className="px-6 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition disabled:opacity-50"
                   >
@@ -169,7 +173,7 @@ export default function PaymentsPage() {
                   </button>
                   <button
                     onClick={() => {
-                      setSelectedStudent(student);
+                      setSelectedEnrollment(enrollment);
                       setShowRejectModal(true);
                     }}
                     disabled={actionLoading}
@@ -208,21 +212,21 @@ export default function PaymentsPage() {
       )}
 
       {/* Image Preview Modal */}
-      {selectedStudent && !showRejectModal && (
+      {selectedEnrollment && !showRejectModal && (
         <div
           className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4"
-          onClick={() => setSelectedStudent(null)}
+          onClick={() => setSelectedEnrollment(null)}
         >
           <div className="max-w-4xl w-full" onClick={(e) => e.stopPropagation()}>
             <div className="flex justify-between items-center mb-4">
               <div>
                 <h2 className="text-xl font-bold text-white">
-                  {selectedStudent.full_name}
+                  {selectedEnrollment.user?.full_name || 'Unknown User'}
                 </h2>
-                <p className="text-gray-400">{selectedStudent.email}</p>
+                <p className="text-gray-400">{selectedEnrollment.user?.email || 'No email'}</p>
               </div>
               <button
-                onClick={() => setSelectedStudent(null)}
+                onClick={() => setSelectedEnrollment(null)}
                 className="text-gray-400 hover:text-white"
               >
                 <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -236,9 +240,9 @@ export default function PaymentsPage() {
               </button>
             </div>
 
-            {selectedStudent.payment_proof?.file_path && (
+            {selectedEnrollment.payment_proof_file && (
               <Image
-                src={`${API_URL}/static/${selectedStudent.payment_proof.file_path}`}
+                src={getImageUrl(selectedEnrollment.payment_proof_file) || ''}
                 alt="Payment proof"
                 width={1200}
                 height={800}
@@ -248,7 +252,7 @@ export default function PaymentsPage() {
 
             <div className="flex gap-3 mt-4">
               <button
-                onClick={() => handleApprove(selectedStudent)}
+                onClick={() => handleApprove(selectedEnrollment)}
                 disabled={actionLoading}
                 className="flex-1 py-3 bg-emerald-600 text-white font-medium rounded-lg hover:bg-emerald-700 transition disabled:opacity-50"
               >
@@ -267,7 +271,7 @@ export default function PaymentsPage() {
       )}
 
       {/* Reject Modal */}
-      {showRejectModal && selectedStudent && (
+      {showRejectModal && selectedEnrollment && (
         <div
           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4"
           onClick={() => {
@@ -281,7 +285,7 @@ export default function PaymentsPage() {
           >
             <h2 className="text-xl font-bold text-white mb-4">Reject Payment</h2>
             <p className="text-gray-400 mb-4">
-              Provide a reason for rejecting {selectedStudent.full_name}&apos;s payment.
+              Provide a reason for rejecting {selectedEnrollment.user?.full_name || 'this user'}&apos;s payment.
             </p>
             <textarea
               value={rejectReason}

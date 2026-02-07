@@ -3,10 +3,12 @@
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { getStoredUser, clearAuthData, AdminUser } from '@/lib/auth';
+import { getStoredUser, AdminUser } from '@/lib/auth';
+import { adminLogout } from '@/lib/api';
 
 const navItems = [
   { href: '/dashboard', label: 'Overview', icon: '📊' },
+  { href: '/dashboard/courses', label: 'Courses', icon: '📚' },
   { href: '/dashboard/students', label: 'Students', icon: '👥' },
   { href: '/dashboard/payments', label: 'Payments', icon: '💳' },
 ];
@@ -20,16 +22,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   useEffect(() => {
     const storedUser = getStoredUser();
     
-    if (!storedUser || storedUser.role !== 'admin') {
-      router.push('/');
+    if (!storedUser || storedUser.role.toLowerCase() !== 'admin') {
+      router.replace('/');
       return;
     }
 
     setUser(storedUser);
   }, [router]);
 
-  const handleLogout = () => {
-    clearAuthData();
+  const handleLogout = async () => {
+    await adminLogout();
     router.push('/');
   };
 
@@ -74,7 +76,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               key={item.href}
               href={item.href}
               className={`flex items-center px-6 py-3 text-gray-300 hover:bg-gray-700 hover:text-white transition ${
-                pathname === item.href
+                (pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href)))
                   ? 'bg-gray-700 text-white border-r-2 border-emerald-500'
                   : ''
               }`}

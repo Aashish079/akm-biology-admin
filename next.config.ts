@@ -14,6 +14,16 @@ const nextConfig: NextConfig = {
         hostname: 'api.akmbiology.com',
         pathname: '/api/v1/static/**',
       },
+      {
+        protocol: 'https',
+        hostname: 'd1vy5p33sxtzk2.cloudfront.net',
+        pathname: '/**',
+      },
+      {
+        protocol: 'https',
+        hostname: '*.cloudfront.net',
+        pathname: '/**',
+      },
     ],
   },
 };

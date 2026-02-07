@@ -83,6 +83,20 @@ export default function StudentsPage() {
 
   const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
 
+  // Helper to construct proper image URL for both CloudFront and local files
+  const getImageUrl = (filePath: string | null | undefined): string | null => {
+    if (!filePath) return null;
+    // If it's already a full URL (CloudFront/S3), return as-is
+    if (filePath.startsWith('http://') || filePath.startsWith('https://')) {
+      return filePath;
+    }
+    // Local static files
+    if (filePath.startsWith('/static/')) {
+      return `${API_URL}${filePath}`;
+    }
+    return `${API_URL}/static/${filePath}`;
+  };
+
   return (
     <div>
       <div className="flex justify-between items-center mb-8">
@@ -293,13 +307,15 @@ export default function StudentsPage() {
                 <div>
                   <p className="text-gray-400 text-sm mb-2">Payment Proof</p>
                   <div className="bg-gray-700 rounded-lg p-4">
-                    <Image
-                      src={`${API_URL}/static/${selectedStudent.payment_proof.file_path}`}
-                      alt="Payment proof"
-                      width={600}
-                      height={400}
-                      className="w-full rounded-lg"
-                    />
+                    {getImageUrl(selectedStudent.payment_proof.file_path) && (
+                      <Image
+                        src={getImageUrl(selectedStudent.payment_proof.file_path)!}
+                        alt="Payment proof"
+                        width={600}
+                        height={400}
+                        className="w-full rounded-lg"
+                      />
+                    )}
                   </div>
                 </div>
               )}
