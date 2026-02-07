@@ -1,4 +1,14 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://localhost:8000/api/v1';
+
+// Debug: Log the API URL on client side (only once)
+if (typeof window !== 'undefined') {
+  const win = window as any;
+  if (!win.__API_URL_LOGGED__) {
+    console.log('🔧 API_URL:', API_URL);
+    console.log('🔧 NEXT_PUBLIC_API_URL env:', process.env.NEXT_PUBLIC_API_URL);
+    win.__API_URL_LOGGED__ = true;
+  }
+}
 
 interface ApiOptions extends RequestInit {
   skipAuth?: boolean;

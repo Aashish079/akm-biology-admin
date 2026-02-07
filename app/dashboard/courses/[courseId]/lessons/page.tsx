@@ -140,8 +140,8 @@ export default function LessonsPage() {
   return (
     <div>
       {/* Breadcrumb */}
-      <div className="mb-6">
-        <Link href="/dashboard/courses" className="text-gray-400 hover:text-white transition-colors inline-flex items-center gap-2">
+      <div className="mb-4 sm:mb-6">
+        <Link href="/dashboard/courses" className="text-gray-400 hover:text-white transition-colors inline-flex items-center gap-2 text-sm sm:text-base">
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
           </svg>
@@ -150,18 +150,18 @@ export default function LessonsPage() {
       </div>
 
       {/* Header */}
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
         <div>
-          <h1 className="text-2xl font-bold text-white">
+          <h1 className="text-xl sm:text-2xl font-bold text-white">
             {course?.title || 'Course'} - Lessons
           </h1>
-          <p className="text-gray-400 mt-1">
+          <p className="text-gray-400 mt-1 text-sm sm:text-base">
             {lessons.length} lesson{lessons.length !== 1 ? 's' : ''}
           </p>
         </div>
         <button
           onClick={openCreateModal}
-          className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors flex items-center gap-2"
+          className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors flex items-center justify-center gap-2 w-full sm:w-auto"
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -186,14 +186,14 @@ export default function LessonsPage() {
           </svg>
         </div>
       ) : lessons.length === 0 ? (
-        <div className="bg-gray-800 rounded-xl p-12 text-center">
-          <div className="w-16 h-16 bg-gray-700 rounded-full flex items-center justify-center mx-auto mb-4">
-            <svg className="w-8 h-8 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <div className="bg-gray-800 rounded-xl p-8 sm:p-12 text-center">
+          <div className="w-14 h-14 sm:w-16 sm:h-16 bg-gray-700 rounded-full flex items-center justify-center mx-auto mb-4">
+            <svg className="w-7 h-7 sm:w-8 sm:h-8 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
             </svg>
           </div>
-          <h3 className="text-lg font-semibold text-white mb-2">No lessons yet</h3>
-          <p className="text-gray-400 mb-4">Get started by creating your first lesson</p>
+          <h3 className="text-base sm:text-lg font-semibold text-white mb-2">No lessons yet</h3>
+          <p className="text-gray-400 mb-4 text-sm sm:text-base">Get started by creating your first lesson</p>
           <button
             onClick={openCreateModal}
             className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors"
@@ -208,18 +208,18 @@ export default function LessonsPage() {
               key={lesson.id}
               className="bg-gray-800 rounded-xl border border-gray-700 hover:border-gray-600 transition-colors overflow-hidden"
             >
-              <div className="p-6">
-                <div className="flex items-start justify-between">
-                  <div className="flex items-start gap-4">
-                    <div className="w-10 h-10 bg-emerald-600 rounded-lg flex items-center justify-center text-white font-semibold flex-shrink-0">
+              <div className="p-4 sm:p-6">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                  <div className="flex items-start gap-3 sm:gap-4">
+                    <div className="w-8 h-8 sm:w-10 sm:h-10 bg-emerald-600 rounded-lg flex items-center justify-center text-white font-semibold flex-shrink-0 text-sm sm:text-base">
                       {index + 1}
                     </div>
-                    <div>
-                      <h3 className="text-lg font-semibold text-white">{lesson.title}</h3>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-base sm:text-lg font-semibold text-white break-words">{lesson.title}</h3>
                       {lesson.description && (
-                        <p className="text-gray-400 mt-1">{lesson.description}</p>
+                        <p className="text-gray-400 mt-1 text-sm sm:text-base line-clamp-2">{lesson.description}</p>
                       )}
-                      <div className="flex items-center gap-4 mt-3 text-sm text-gray-500">
+                      <div className="flex items-center gap-3 sm:gap-4 mt-3 text-xs sm:text-sm text-gray-500">
                         <span className="flex items-center gap-1">
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
@@ -236,7 +236,7 @@ export default function LessonsPage() {
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 self-end sm:self-start">
                     <button
                       onClick={() => setPreviewLesson(lesson)}
                       className="p-2 bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 transition-colors"
@@ -275,9 +275,9 @@ export default function LessonsPage() {
 
       {/* Create/Edit Modal */}
       {showModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 overflow-y-auto">
-          <div className="bg-gray-800 rounded-xl max-w-lg w-full p-6 my-8">
-            <h2 className="text-xl font-semibold text-white mb-6">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4 overflow-y-auto">
+          <div className="bg-gray-800 rounded-xl max-w-lg w-full p-4 sm:p-6 my-4 sm:my-8">
+            <h2 className="text-lg sm:text-xl font-semibold text-white mb-4 sm:mb-6">
               {editingLesson ? 'Edit Lesson' : 'Create Lesson'}
             </h2>
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -313,7 +313,7 @@ export default function LessonsPage() {
                     <label className="block text-sm font-medium text-gray-300 mb-2">
                       Video Files
                     </label>
-                    <div className="border-2 border-dashed border-gray-600 rounded-lg p-6 text-center hover:border-gray-500 transition-colors">
+                    <div className="border-2 border-dashed border-gray-600 rounded-lg p-4 sm:p-6 text-center hover:border-gray-500 transition-colors">
                       <input
                         type="file"
                         accept="video/*"
@@ -323,10 +323,10 @@ export default function LessonsPage() {
                         id="video-upload"
                       />
                       <label htmlFor="video-upload" className="cursor-pointer">
-                        <svg className="w-10 h-10 text-gray-500 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg className="w-8 h-8 sm:w-10 sm:h-10 text-gray-500 mx-auto mb-2 sm:mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
                         </svg>
-                        <p className="text-gray-400">
+                        <p className="text-gray-400 text-sm sm:text-base">
                           {videoFiles.length > 0
                             ? `${videoFiles.length} video(s) selected`
                             : 'Click to upload videos'}
@@ -339,7 +339,7 @@ export default function LessonsPage() {
                     <label className="block text-sm font-medium text-gray-300 mb-2">
                       Lecture Notes (PDF, DOC, etc.)
                     </label>
-                    <div className="border-2 border-dashed border-gray-600 rounded-lg p-6 text-center hover:border-gray-500 transition-colors">
+                    <div className="border-2 border-dashed border-gray-600 rounded-lg p-4 sm:p-6 text-center hover:border-gray-500 transition-colors">
                       <input
                         type="file"
                         accept=".pdf,.doc,.docx,.ppt,.pptx"
@@ -349,10 +349,10 @@ export default function LessonsPage() {
                         id="note-upload"
                       />
                       <label htmlFor="note-upload" className="cursor-pointer">
-                        <svg className="w-10 h-10 text-gray-500 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg className="w-8 h-8 sm:w-10 sm:h-10 text-gray-500 mx-auto mb-2 sm:mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                         </svg>
-                        <p className="text-gray-400">
+                        <p className="text-gray-400 text-sm sm:text-base">
                           {noteFiles.length > 0
                             ? `${noteFiles.length} file(s) selected`
                             : 'Click to upload lecture notes'}
@@ -408,10 +408,10 @@ export default function LessonsPage() {
 
       {/* Preview Modal */}
       {previewLesson && (
-        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4 overflow-y-auto">
-          <div className="bg-gray-800 rounded-xl max-w-4xl w-full my-8">
-            <div className="p-6 border-b border-gray-700 flex items-center justify-between">
-              <h2 className="text-xl font-semibold text-white">{previewLesson.title}</h2>
+        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-2 sm:p-4 overflow-y-auto">
+          <div className="bg-gray-800 rounded-xl max-w-4xl w-full my-4 sm:my-8">
+            <div className="p-4 sm:p-6 border-b border-gray-700 flex items-center justify-between gap-4">
+              <h2 className="text-lg sm:text-xl font-semibold text-white line-clamp-1">{previewLesson.title}</h2>
               <button
                 onClick={() => setPreviewLesson(null)}
                 className="text-gray-400 hover:text-white transition-colors"
@@ -421,14 +421,14 @@ export default function LessonsPage() {
                 </svg>
               </button>
             </div>
-            <div className="p-6">
+            <div className="p-4 sm:p-6">
               {previewLesson.description && (
-                <p className="text-gray-400 mb-6">{previewLesson.description}</p>
+                <p className="text-gray-400 mb-4 sm:mb-6 text-sm sm:text-base">{previewLesson.description}</p>
               )}
 
               {previewLesson.videos.length > 0 && (
-                <div className="mb-6">
-                  <h3 className="text-lg font-medium text-white mb-4">Videos</h3>
+                <div className="mb-4 sm:mb-6">
+                  <h3 className="text-base sm:text-lg font-medium text-white mb-3 sm:mb-4">Videos</h3>
                   <div className="aspect-video bg-black rounded-lg overflow-hidden">
                     <iframe
                       src={getBunnyEmbedUrl(previewLesson.videos[0].video_id)}
@@ -437,9 +437,9 @@ export default function LessonsPage() {
                     />
                   </div>
                   {previewLesson.videos.length > 1 && (
-                    <div className="mt-4 flex flex-wrap gap-2">
+                    <div className="mt-3 sm:mt-4 flex flex-wrap gap-2">
                       {previewLesson.videos.map((video, idx) => (
-                        <span key={video.id} className="px-3 py-1 bg-gray-700 text-gray-300 rounded-lg text-sm">
+                        <span key={video.id} className="px-2 sm:px-3 py-1 bg-gray-700 text-gray-300 rounded-lg text-xs sm:text-sm">
                           {video.title || `Part ${idx + 1}`}
                         </span>
                       ))}
@@ -450,7 +450,7 @@ export default function LessonsPage() {
 
               {previewLesson.notes.length > 0 && (
                 <div>
-                  <h3 className="text-lg font-medium text-white mb-4">Lecture Notes</h3>
+                  <h3 className="text-base sm:text-lg font-medium text-white mb-3 sm:mb-4">Lecture Notes</h3>
                   <div className="space-y-2">
                     {previewLesson.notes.map((note) => (
                       <a
@@ -460,10 +460,10 @@ export default function LessonsPage() {
                         rel="noopener noreferrer"
                         className="flex items-center gap-3 p-3 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors"
                       >
-                        <svg className="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg className="w-5 h-5 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
                         </svg>
-                        <span className="text-gray-300">{note.title || 'Lecture Note'}</span>
+                        <span className="text-gray-300 text-sm sm:text-base truncate">{note.title || 'Lecture Note'}</span>
                       </a>
                     ))}
                   </div>
@@ -480,15 +480,15 @@ export default function LessonsPage() {
 
       {/* Delete Confirmation Modal */}
       {deleteConfirm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-gray-800 rounded-xl max-w-sm w-full p-6 text-center">
-            <div className="w-16 h-16 bg-red-500/20 rounded-full flex items-center justify-center mx-auto mb-4">
-              <svg className="w-8 h-8 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4">
+          <div className="bg-gray-800 rounded-xl max-w-sm w-full p-4 sm:p-6 text-center">
+            <div className="w-14 h-14 sm:w-16 sm:h-16 bg-red-500/20 rounded-full flex items-center justify-center mx-auto mb-4">
+              <svg className="w-7 h-7 sm:w-8 sm:h-8 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
               </svg>
             </div>
-            <h3 className="text-xl font-semibold text-white mb-2">Delete Lesson?</h3>
-            <p className="text-gray-400 mb-6">
+            <h3 className="text-lg sm:text-xl font-semibold text-white mb-2">Delete Lesson?</h3>
+            <p className="text-gray-400 mb-4 sm:mb-6 text-sm sm:text-base">
               This will permanently delete this lesson and all its videos and notes. This action cannot be undone.
             </p>
             <div className="flex gap-3">
