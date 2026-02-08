@@ -111,6 +111,27 @@ export const adminLogout = async (): Promise<void> => {
   }
 };
 
+export const changePassword = async (oldPassword: string, newPassword: string): Promise<{ message: string }> => {
+  const response = await fetch(`${API_URL}/auth/change-password`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${typeof window !== 'undefined' ? localStorage.getItem('admin_token') : ''}`,
+    },
+    body: JSON.stringify({
+      old_password: oldPassword,
+      new_password: newPassword,
+    }),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ detail: 'Password change failed' }));
+    throw new Error(error.detail || 'Password change failed');
+  }
+
+  return response.json();
+};
+
 // Students/Users
 export interface StudentProfile {
   first_name: string | null;
