@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { adminLogin } from '@/lib/api';
-import { setAuthData } from '@/lib/auth';
+import { setAuthData, getStoredToken } from '@/lib/auth';
 
 export default function AdminLoginPage() {
   const [email, setEmail] = useState('');
@@ -11,6 +11,14 @@ export default function AdminLoginPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+
+  // Redirect to dashboard if already logged in
+  useEffect(() => {
+    const token = getStoredToken();
+    if (token) {
+      router.replace('/dashboard');
+    }
+  }, [router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
