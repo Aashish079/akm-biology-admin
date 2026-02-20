@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { getCourses, getLessons, createLesson, updateLesson, deleteLesson, Course, Lesson, getBunnyEmbedUrl, getStaticUrl } from '@/lib/api';
+import { getCourses, getLessons, createLesson, updateLesson, deleteLesson, addLessonVideos, addLessonResources, deleteVideo, deleteResource, Course, Lesson, getBunnyEmbedUrl, getStaticUrl } from '@/lib/api';
 
 export default function LessonsPage() {
   const params = useParams();
@@ -19,7 +19,9 @@ export default function LessonsPage() {
   const [editingLesson, setEditingLesson] = useState<Lesson | null>(null);
   const [formData, setFormData] = useState({ title: '', description: '' });
   const [videoFiles, setVideoFiles] = useState<File[]>([]);
-  const [noteFiles, setNoteFiles] = useState<File[]>([]);
+  const [resourceFiles, setResourceFiles] = useState<File[]>([]);
+  const [deletingVideoId, setDeletingVideoId] = useState<string | null>(null);
+  const [deletingResourceId, setDeletingResourceId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   // Preview modal
@@ -45,7 +47,7 @@ export default function LessonsPage() {
       ]);
       const found = coursesRes.data.find((c) => c.id === courseId);
       setCourse(found || null);
-      setLessons(lessonsRes.data);
+      setLessons(lessonsRes.data.lessons);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load data');
     } finally {
@@ -57,7 +59,7 @@ export default function LessonsPage() {
     setEditingLesson(null);
     setFormData({ title: '', description: '' });
     setVideoFiles([]);
-    setNoteFiles([]);
+    setResourceFiles([]);
     setShowModal(true);
   };
 
@@ -68,7 +70,7 @@ export default function LessonsPage() {
       description: lesson.description || '',
     });
     setVideoFiles([]);
-    setNoteFiles([]);
+    setResourceFiles([]);
     setShowModal(true);
   };
 
@@ -81,12 +83,18 @@ export default function LessonsPage() {
     try {
       if (editingLesson) {
         await updateLesson(editingLesson.id, formData);
+        if (videoFiles.length > 0) {
+          await addLessonVideos(editingLesson.id, videoFiles, (percent) => setUploadProgress(percent));
+        }
+        if (resourceFiles.length > 0) {
+          await addLessonResources(editingLesson.id, resourceFiles);
+        }
       } else {
         await createLesson(
           courseId,
           formData,
           videoFiles.length > 0 ? videoFiles : undefined,
-          noteFiles.length > 0 ? noteFiles : undefined,
+          resourceFiles.length > 0 ? resourceFiles : undefined,
           (percent) => setUploadProgress(percent)
         );
       }
@@ -131,9 +139,37 @@ export default function LessonsPage() {
     }
   };
 
-  const handleNoteFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleResourceFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
-      setNoteFiles(Array.from(e.target.files));
+      setResourceFiles(Array.from(e.target.files));
+    }
+  };
+
+  const handleDeleteVideoInModal = async (videoId: string) => {
+    setDeletingVideoId(videoId);
+    try {
+      await deleteVideo(videoId);
+      setEditingLesson((prev) =>
+        prev ? { ...prev, videos: prev.videos.filter((v) => v.id !== videoId) } : prev
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete video');
+    } finally {
+      setDeletingVideoId(null);
+    }
+  };
+
+  const handleDeleteResourceInModal = async (resourceId: string) => {
+    setDeletingResourceId(resourceId);
+    try {
+      await deleteResource(resourceId);
+      setEditingLesson((prev) =>
+        prev ? { ...prev, resources: prev.resources.filter((r) => r.id !== resourceId) } : prev
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete resource');
+    } finally {
+      setDeletingResourceId(null);
     }
   };
 
@@ -231,7 +267,7 @@ export default function LessonsPage() {
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                           </svg>
-                          {lesson.notes.length} note{lesson.notes.length !== 1 ? 's' : ''}
+                          {lesson.resources.length} resource{lesson.resources.length !== 1 ? 's' : ''}
                         </span>
                       </div>
                     </div>
@@ -337,25 +373,25 @@ export default function LessonsPage() {
 
                   <div>
                     <label className="block text-sm font-medium text-gray-300 mb-2">
-                      Lecture Notes (PDF, DOC, etc.)
+                      Resources (PDF, DOC, etc.)
                     </label>
                     <div className="border-2 border-dashed border-gray-600 rounded-lg p-4 sm:p-6 text-center hover:border-gray-500 transition-colors">
                       <input
                         type="file"
                         accept=".pdf,.doc,.docx,.ppt,.pptx"
                         multiple
-                        onChange={handleNoteFileChange}
+                        onChange={handleResourceFileChange}
                         className="hidden"
-                        id="note-upload"
+                        id="resource-upload"
                       />
-                      <label htmlFor="note-upload" className="cursor-pointer">
+                      <label htmlFor="resource-upload" className="cursor-pointer">
                         <svg className="w-8 h-8 sm:w-10 sm:h-10 text-gray-500 mx-auto mb-2 sm:mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                         </svg>
                         <p className="text-gray-400 text-sm sm:text-base">
-                          {noteFiles.length > 0
-                            ? `${noteFiles.length} file(s) selected`
-                            : 'Click to upload lecture notes'}
+                          {resourceFiles.length > 0
+                            ? `${resourceFiles.length} file(s) selected`
+                            : 'Click to upload resources'}
                         </p>
                       </label>
                     </div>
@@ -364,9 +400,93 @@ export default function LessonsPage() {
               )}
 
               {editingLesson && (
-                <p className="text-sm text-gray-500">
-                  Note: To add more videos or notes, please create a new lesson or contact support.
-                </p>
+                <div className="space-y-4">
+                  {/* Existing videos */}
+                  {editingLesson.videos.length > 0 && (
+                    <div>
+                      <h4 className="text-sm font-medium text-gray-300 mb-2">Existing Videos</h4>
+                      <div className="space-y-2">
+                        {editingLesson.videos.map((video) => (
+                          <div key={video.id} className="flex items-center justify-between p-2 bg-gray-700 rounded-lg">
+                            <span className="text-gray-300 text-sm truncate flex-1">{video.title || video.video_id}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteVideoInModal(video.id)}
+                              disabled={deletingVideoId === video.id}
+                              className="ml-2 p-1 text-red-400 hover:text-red-300 disabled:opacity-50 flex-shrink-0"
+                              title="Delete video"
+                            >
+                              {deletingVideoId === video.id ? (
+                                <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                                </svg>
+                              ) : (
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                              )}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Existing resources */}
+                  {editingLesson.resources.length > 0 && (
+                    <div>
+                      <h4 className="text-sm font-medium text-gray-300 mb-2">Existing Resources</h4>
+                      <div className="space-y-2">
+                        {editingLesson.resources.map((resource) => (
+                          <div key={resource.id} className="flex items-center justify-between p-2 bg-gray-700 rounded-lg">
+                            <span className="text-gray-300 text-sm truncate flex-1">{resource.title || 'Resource'}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteResourceInModal(resource.id)}
+                              disabled={deletingResourceId === resource.id}
+                              className="ml-2 p-1 text-red-400 hover:text-red-300 disabled:opacity-50 flex-shrink-0"
+                              title="Delete resource"
+                            >
+                              {deletingResourceId === resource.id ? (
+                                <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                                </svg>
+                              ) : (
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                              )}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Add more videos */}
+                  <div>
+                    <label className="block text-sm font-medium text-gray-300 mb-2">Add Videos</label>
+                    <div className="border-2 border-dashed border-gray-600 rounded-lg p-4 text-center hover:border-gray-500 transition-colors">
+                      <input type="file" accept="video/*" multiple onChange={handleVideoFileChange} className="hidden" id="edit-video-upload" />
+                      <label htmlFor="edit-video-upload" className="cursor-pointer text-gray-400 text-sm">
+                        {videoFiles.length > 0 ? `${videoFiles.length} video(s) selected` : 'Click to add videos'}
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Add more resources */}
+                  <div>
+                    <label className="block text-sm font-medium text-gray-300 mb-2">Add Resources</label>
+                    <div className="border-2 border-dashed border-gray-600 rounded-lg p-4 text-center hover:border-gray-500 transition-colors">
+                      <input type="file" accept=".pdf,.doc,.docx,.ppt,.pptx" multiple onChange={handleResourceFileChange} className="hidden" id="edit-resource-upload" />
+                      <label htmlFor="edit-resource-upload" className="cursor-pointer text-gray-400 text-sm">
+                        {resourceFiles.length > 0 ? `${resourceFiles.length} file(s) selected` : 'Click to add resources'}
+                      </label>
+                    </div>
+                  </div>
+                </div>
               )}
 
               <div className="flex gap-3 pt-4">
@@ -448,14 +568,14 @@ export default function LessonsPage() {
                 </div>
               )}
 
-              {previewLesson.notes.length > 0 && (
+              {previewLesson.resources.length > 0 && (
                 <div>
-                  <h3 className="text-base sm:text-lg font-medium text-white mb-3 sm:mb-4">Lecture Notes</h3>
+                  <h3 className="text-base sm:text-lg font-medium text-white mb-3 sm:mb-4">Resources</h3>
                   <div className="space-y-2">
-                    {previewLesson.notes.map((note) => (
+                    {previewLesson.resources.map((resource) => (
                       <a
-                        key={note.id}
-                        href={getStaticUrl(note.lecture_note_path)}
+                        key={resource.id}
+                        href={getStaticUrl(resource.file_path)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="flex items-center gap-3 p-3 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors"
@@ -463,14 +583,14 @@ export default function LessonsPage() {
                         <svg className="w-5 h-5 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
                         </svg>
-                        <span className="text-gray-300 text-sm sm:text-base truncate">{note.title || 'Lecture Note'}</span>
+                        <span className="text-gray-300 text-sm sm:text-base truncate">{resource.title || 'Resource'}</span>
                       </a>
                     ))}
                   </div>
                 </div>
               )}
 
-              {previewLesson.videos.length === 0 && previewLesson.notes.length === 0 && (
+              {previewLesson.videos.length === 0 && previewLesson.resources.length === 0 && (
                 <p className="text-gray-500 text-center py-8">No content available for this lesson.</p>
               )}
             </div>
