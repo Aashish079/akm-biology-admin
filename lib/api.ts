@@ -263,10 +263,12 @@ export interface LessonResource {
 export interface Lesson {
   id: string;
   course_id: string;
+  parent_id: string | null;
   title: string;
   description: string | null;
   videos: LessonVideo[];
   resources: LessonResource[];
+  sub_lessons: Lesson[];
   created_at: string;
 }
 
@@ -291,10 +293,11 @@ export const getLesson = (lessonId: string): Promise<LessonResponse> =>
 
 export const createLesson = async (
   courseId: string,
-  data: { title: string; description?: string },
+  data: { title: string; description?: string; parent_id?: string },
   videoFiles?: File[],
   resourceFiles?: File[],
-  onProgress?: (percent: number) => void
+  onProgress?: (percent: number) => void,
+  videoTitles?: string[]
 ): Promise<LessonResponse> => {
   // Step 1: Create lesson with JSON body
   onProgress?.(5);
@@ -307,7 +310,7 @@ export const createLesson = async (
 
   // Step 2: Upload videos if provided (5-90%)
   if (videoFiles && videoFiles.length > 0) {
-    await addLessonVideos(lessonId, videoFiles, (p) => onProgress?.(5 + Math.round(p * 0.85)));
+    await addLessonVideos(lessonId, videoFiles, videoTitles, (p) => onProgress?.(5 + Math.round(p * 0.85)));
   }
 
   // Step 3: Upload resources if provided (90-100%)
@@ -323,11 +326,13 @@ export const createLesson = async (
 export const addLessonVideos = (
   lessonId: string,
   videoFiles: File[],
+  videoTitles?: string[],
   onProgress?: (percent: number) => void
 ): Promise<{ message: string; data: LessonVideo[] }> => {
   const token = typeof window !== 'undefined' ? localStorage.getItem('admin_token') : null;
   const formData = new FormData();
   videoFiles.forEach((file) => formData.append('video_files', file));
+  videoTitles?.forEach((title) => formData.append('video_titles', title));
 
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -466,13 +471,16 @@ export interface EnrollmentListResponse {
   };
 }
 
-export const getEnrollments = (page: number = 1, pageSize: number = 10, status?: string, courseId?: string): Promise<EnrollmentListResponse> => {
+export const getEnrollments = (page: number = 1, pageSize: number = 10, status?: string, courseId?: string, userId?: string): Promise<EnrollmentListResponse> => {
   let url = `/enrollments?page=${page}&page_size=${pageSize}`;
   if (status) {
     url += `&status=${status}`;
   }
   if (courseId) {
     url += `&course_id=${courseId}`;
+  }
+  if (userId) {
+    url += `&user_id=${userId}`;
   }
   return apiClient(url);
 };
@@ -482,6 +490,9 @@ export const approveEnrollment = (enrollmentId: string, approved: boolean, remar
     method: 'PUT',
     body: JSON.stringify({ approved, remarks }),
   });
+
+export const deleteEnrollment = (enrollmentId: string): Promise<{ message: string }> =>
+  apiClient(`/enrollments/${enrollmentId}`, { method: 'DELETE' });
 
 // Static file URL helper
 export const getStaticUrl = (path: string): string => {

@@ -3,7 +3,11 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { getCourses, getLessons, createLesson, updateLesson, deleteLesson, addLessonVideos, addLessonResources, deleteVideo, deleteResource, Course, Lesson, getBunnyEmbedUrl, getStaticUrl } from '@/lib/api';
+import {
+  getCourses, getLessons, createLesson, updateLesson, deleteLesson,
+  addLessonVideos, addLessonResources, deleteVideo, deleteResource,
+  Course, Lesson, getBunnyEmbedUrl, getStaticUrl,
+} from '@/lib/api';
 
 export default function LessonsPage() {
   const params = useParams();
@@ -14,29 +18,35 @@ export default function LessonsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Modal states
+  // ── Modal state ──────────────────────────────────────────────────────────
   const [showModal, setShowModal] = useState(false);
   const [editingLesson, setEditingLesson] = useState<Lesson | null>(null);
+  // When non-null we're creating a sub-lesson under this parent
+  const [parentForCreate, setParentForCreate] = useState<Lesson | null>(null);
   const [formData, setFormData] = useState({ title: '', description: '' });
+
+  // video files + per-file title inputs
   const [videoFiles, setVideoFiles] = useState<File[]>([]);
+  const [videoTitles, setVideoTitles] = useState<string[]>([]);
   const [resourceFiles, setResourceFiles] = useState<File[]>([]);
+
   const [deletingVideoId, setDeletingVideoId] = useState<string | null>(null);
   const [deletingResourceId, setDeletingResourceId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
 
-  // Preview modal
+  // ── Preview modal ────────────────────────────────────────────────────────
   const [previewLesson, setPreviewLesson] = useState<Lesson | null>(null);
+  const [previewVideoIndex, setPreviewVideoIndex] = useState(0);
 
-  // Delete confirmation
+  // ── Delete confirmation ──────────────────────────────────────────────────
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  // Upload progress
-  const [uploadProgress, setUploadProgress] = useState(0);
+  // ── Sub-lesson section expanded state ────────────────────────────────────
+  const [expandedParents, setExpandedParents] = useState<Set<string>>(new Set());
 
-  useEffect(() => {
-    fetchData();
-  }, [courseId]);
+  useEffect(() => { fetchData(); }, [courseId]);
 
   const fetchData = async () => {
     try {
@@ -47,7 +57,10 @@ export default function LessonsPage() {
       ]);
       const found = coursesRes.data.find((c) => c.id === courseId);
       setCourse(found || null);
-      setLessons(lessonsRes.data.lessons);
+      const list = lessonsRes.data.lessons;
+      setLessons(list);
+      // Auto-expand parents that already have sub-lessons
+      setExpandedParents(new Set(list.filter((l) => l.sub_lessons.length > 0).map((l) => l.id)));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load data');
     } finally {
@@ -55,25 +68,54 @@ export default function LessonsPage() {
     }
   };
 
+  // ── Modal helpers ────────────────────────────────────────────────────────
+  const resetFiles = () => {
+    setVideoFiles([]);
+    setVideoTitles([]);
+    setResourceFiles([]);
+  };
+
   const openCreateModal = () => {
     setEditingLesson(null);
+    setParentForCreate(null);
     setFormData({ title: '', description: '' });
-    setVideoFiles([]);
-    setResourceFiles([]);
+    resetFiles();
+    setError('');
+    setShowModal(true);
+  };
+
+  const openCreateSubLessonModal = (parent: Lesson) => {
+    setEditingLesson(null);
+    setParentForCreate(parent);
+    setFormData({ title: '', description: '' });
+    resetFiles();
+    setError('');
     setShowModal(true);
   };
 
   const openEditModal = (lesson: Lesson) => {
     setEditingLesson(lesson);
-    setFormData({
-      title: lesson.title,
-      description: lesson.description || '',
-    });
-    setVideoFiles([]);
-    setResourceFiles([]);
+    setParentForCreate(null);
+    setFormData({ title: lesson.title, description: lesson.description || '' });
+    resetFiles();
+    setError('');
     setShowModal(true);
   };
 
+  // ── Video file selection: auto-populate titles from filenames ─────────────
+  const handleVideoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) {
+      const files = Array.from(e.target.files);
+      setVideoFiles(files);
+      setVideoTitles(files.map((f) => f.name.replace(/\.[^/.]+$/, '')));
+    }
+  };
+
+  const handleResourceFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) setResourceFiles(Array.from(e.target.files));
+  };
+
+  // ── Submit ────────────────────────────────────────────────────────────────
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
@@ -84,7 +126,7 @@ export default function LessonsPage() {
       if (editingLesson) {
         await updateLesson(editingLesson.id, formData);
         if (videoFiles.length > 0) {
-          await addLessonVideos(editingLesson.id, videoFiles, (percent) => setUploadProgress(percent));
+          await addLessonVideos(editingLesson.id, videoFiles, videoTitles, (p) => setUploadProgress(p));
         }
         if (resourceFiles.length > 0) {
           await addLessonResources(editingLesson.id, resourceFiles);
@@ -92,25 +134,28 @@ export default function LessonsPage() {
       } else {
         await createLesson(
           courseId,
-          formData,
+          {
+            ...formData,
+            ...(parentForCreate ? { parent_id: parentForCreate.id } : {}),
+          },
           videoFiles.length > 0 ? videoFiles : undefined,
           resourceFiles.length > 0 ? resourceFiles : undefined,
-          (percent) => setUploadProgress(percent)
+          (p) => setUploadProgress(p),
+          videoTitles.length > 0 ? videoTitles : undefined,
         );
+        // Auto-expand the parent so the new sub-lesson is visible
+        if (parentForCreate) {
+          setExpandedParents((prev) => new Set([...prev, parentForCreate.id]));
+        }
       }
       setShowModal(false);
       fetchData();
     } catch (err) {
       if (err instanceof Error) {
-        if (err.message.includes('Network')) {
-          setError('Network error - please check your connection and try again');
-        } else if (err.message.includes('413')) {
-          setError('File too large - please reduce video file size');
-        } else if (err.message.includes('timeout')) {
-          setError('Upload timed out - please try with a smaller file or check your connection');
-        } else {
-          setError(err.message);
-        }
+        if (err.message.includes('Network')) setError('Network error – check your connection and try again');
+        else if (err.message.includes('413')) setError('File too large – reduce video file size');
+        else if (err.message.includes('timeout')) setError('Upload timed out – try a smaller file');
+        else setError(err.message);
       } else {
         setError('Operation failed');
       }
@@ -120,6 +165,7 @@ export default function LessonsPage() {
     }
   };
 
+  // ── Delete lesson ─────────────────────────────────────────────────────────
   const handleDelete = async (lessonId: string) => {
     setDeleting(true);
     try {
@@ -133,24 +179,13 @@ export default function LessonsPage() {
     }
   };
 
-  const handleVideoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
-      setVideoFiles(Array.from(e.target.files));
-    }
-  };
-
-  const handleResourceFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
-      setResourceFiles(Array.from(e.target.files));
-    }
-  };
-
+  // ── In-modal video / resource deletion ───────────────────────────────────
   const handleDeleteVideoInModal = async (videoId: string) => {
     setDeletingVideoId(videoId);
     try {
       await deleteVideo(videoId);
       setEditingLesson((prev) =>
-        prev ? { ...prev, videos: prev.videos.filter((v) => v.id !== videoId) } : prev
+        prev ? { ...prev, videos: prev.videos.filter((v) => v.id !== videoId) } : prev,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete video');
@@ -164,7 +199,7 @@ export default function LessonsPage() {
     try {
       await deleteResource(resourceId);
       setEditingLesson((prev) =>
-        prev ? { ...prev, resources: prev.resources.filter((r) => r.id !== resourceId) } : prev
+        prev ? { ...prev, resources: prev.resources.filter((r) => r.id !== resourceId) } : prev,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete resource');
@@ -173,11 +208,118 @@ export default function LessonsPage() {
     }
   };
 
+  // ── Total lesson count (parents + sub-lessons) ────────────────────────────
+  const totalLessons = lessons.reduce((acc, l) => acc + 1 + l.sub_lessons.length, 0);
+
+  // ── Shared icon paths ─────────────────────────────────────────────────────
+  const IconVideo = () => (
+    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+    </svg>
+  );
+  const IconFile = () => (
+    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+    </svg>
+  );
+  const IconTrash = () => (
+    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+    </svg>
+  );
+  const IconSpin = () => (
+    <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+    </svg>
+  );
+
+  // ── Sub-lesson row (compact) ───────────────────────────────────────────────
+  const SubLessonRow = ({ sub, parentIndex, subIndex }: { sub: Lesson; parentIndex: number; subIndex: number }) => (
+    <div className="flex items-center gap-3 pl-4 pr-3 py-3 bg-gray-750 border-t border-gray-700 hover:bg-gray-700/50 transition-colors group">
+      {/* connector line */}
+      <div className="flex-shrink-0 flex flex-col items-center self-stretch">
+        <div className="w-px flex-1 bg-gray-600" />
+        <div className="w-2 h-2 rounded-full bg-gray-500 flex-shrink-0" />
+        <div className="w-px flex-1 bg-gray-600 last:invisible" />
+      </div>
+
+      <div className="text-xs font-mono text-gray-500 flex-shrink-0 w-8">
+        {parentIndex + 1}.{subIndex + 1}
+      </div>
+
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-medium text-gray-200 truncate">{sub.title}</p>
+        {sub.description && (
+          <p className="text-xs text-gray-500 truncate mt-0.5">{sub.description}</p>
+        )}
+        <div className="flex items-center gap-3 mt-1 text-xs text-gray-500">
+          <span className="flex items-center gap-1"><IconVideo />{sub.videos.length} video{sub.videos.length !== 1 ? 's' : ''}</span>
+          <span className="flex items-center gap-1"><IconFile />{sub.resources.length} resource{sub.resources.length !== 1 ? 's' : ''}</span>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        <button
+          onClick={() => { setPreviewLesson(sub); setPreviewVideoIndex(0); }}
+          className="p-1.5 bg-gray-600 text-gray-300 rounded hover:bg-gray-500 transition-colors"
+          title="Preview"
+        >
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+          </svg>
+        </button>
+        <button
+          onClick={() => openEditModal(sub)}
+          className="p-1.5 bg-gray-600 text-gray-300 rounded hover:bg-gray-500 transition-colors"
+          title="Edit"
+        >
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+          </svg>
+        </button>
+        <button
+          onClick={() => setDeleteConfirm(sub.id)}
+          className="p-1.5 bg-red-500/20 text-red-400 rounded hover:bg-red-500/30 transition-colors"
+          title="Delete"
+        >
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  );
+
+  // ── File-upload drop zone ──────────────────────────────────────────────────
+  const DropZone = ({
+    id, accept, label, selectedCount, onChange, children,
+  }: {
+    id: string; accept: string; label: string; selectedCount: number;
+    onChange: React.ChangeEventHandler<HTMLInputElement>;
+    children?: React.ReactNode;
+  }) => (
+    <div>
+      <label className="block text-sm font-medium text-gray-300 mb-2">{label}</label>
+      <div className="border-2 border-dashed border-gray-600 rounded-lg p-4 hover:border-gray-500 transition-colors">
+        <div className="text-center mb-2">
+          <input type="file" accept={accept} multiple onChange={onChange} className="hidden" id={id} />
+          <label htmlFor={id} className="cursor-pointer text-gray-400 text-sm">
+            {selectedCount > 0 ? `${selectedCount} file(s) selected — click to change` : 'Click to upload files'}
+          </label>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+
   return (
     <div>
       {/* Breadcrumb */}
       <div className="mb-4 sm:mb-6">
-        <Link href="/dashboard/courses" className="text-gray-400 hover:text-white transition-colors inline-flex items-center gap-2 text-sm sm:text-base">
+        <Link href="/dashboard/courses" className="text-gray-400 hover:text-white transition-colors inline-flex items-center gap-2 text-sm">
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
           </svg>
@@ -188,11 +330,9 @@ export default function LessonsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-white">
-            {course?.title || 'Course'} - Lessons
-          </h1>
-          <p className="text-gray-400 mt-1 text-sm sm:text-base">
-            {lessons.length} lesson{lessons.length !== 1 ? 's' : ''}
+          <h1 className="text-xl sm:text-2xl font-bold text-white">{course?.title || 'Course'} — Lessons</h1>
+          <p className="text-gray-400 mt-1 text-sm">
+            {lessons.length} topic{lessons.length !== 1 ? 's' : ''} · {totalLessons} total lesson{totalLessons !== 1 ? 's' : ''}
           </p>
         </div>
         <button
@@ -202,230 +342,250 @@ export default function LessonsPage() {
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
           </svg>
-          Add Lesson
+          Add Topic
         </button>
       </div>
 
-      {/* Error Message */}
+      {/* Error */}
       {error && (
-        <div className="mb-6 bg-red-500/10 border border-red-500 text-red-500 px-4 py-3 rounded-lg">
+        <div className="mb-6 bg-red-500/10 border border-red-500 text-red-500 px-4 py-3 rounded-lg text-sm">
           {error}
         </div>
       )}
 
-      {/* Lessons List */}
+      {/* Lesson list */}
       {loading ? (
         <div className="flex justify-center py-12">
           <svg className="animate-spin w-8 h-8 text-emerald-500" fill="none" viewBox="0 0 24 24">
             <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
           </svg>
         </div>
       ) : lessons.length === 0 ? (
         <div className="bg-gray-800 rounded-xl p-8 sm:p-12 text-center">
-          <div className="w-14 h-14 sm:w-16 sm:h-16 bg-gray-700 rounded-full flex items-center justify-center mx-auto mb-4">
-            <svg className="w-7 h-7 sm:w-8 sm:h-8 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <div className="w-16 h-16 bg-gray-700 rounded-full flex items-center justify-center mx-auto mb-4">
+            <svg className="w-8 h-8 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
             </svg>
           </div>
-          <h3 className="text-base sm:text-lg font-semibold text-white mb-2">No lessons yet</h3>
-          <p className="text-gray-400 mb-4 text-sm sm:text-base">Get started by creating your first lesson</p>
-          <button
-            onClick={openCreateModal}
-            className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors"
-          >
-            Create Lesson
+          <h3 className="text-lg font-semibold text-white mb-2">No topics yet</h3>
+          <p className="text-gray-400 mb-4 text-sm">Create a topic (e.g. "Embryology"), then add sub-lessons under it.</p>
+          <button onClick={openCreateModal} className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors text-sm">
+            Create First Topic
           </button>
         </div>
       ) : (
         <div className="space-y-4">
-          {lessons.map((lesson, index) => (
-            <div
-              key={lesson.id}
-              className="bg-gray-800 rounded-xl border border-gray-700 hover:border-gray-600 transition-colors overflow-hidden"
-            >
-              <div className="p-4 sm:p-6">
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                  <div className="flex items-start gap-3 sm:gap-4">
-                    <div className="w-8 h-8 sm:w-10 sm:h-10 bg-emerald-600 rounded-lg flex items-center justify-center text-white font-semibold flex-shrink-0 text-sm sm:text-base">
-                      {index + 1}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-base sm:text-lg font-semibold text-white break-words">{lesson.title}</h3>
-                      {lesson.description && (
-                        <p className="text-gray-400 mt-1 text-sm sm:text-base line-clamp-2">{lesson.description}</p>
-                      )}
-                      <div className="flex items-center gap-3 sm:gap-4 mt-3 text-xs sm:text-sm text-gray-500">
-                        <span className="flex items-center gap-1">
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                          </svg>
-                          {lesson.videos.length} video{lesson.videos.length !== 1 ? 's' : ''}
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                          </svg>
-                          {lesson.resources.length} resource{lesson.resources.length !== 1 ? 's' : ''}
-                        </span>
+          {lessons.map((lesson, index) => {
+            const isExpanded = expandedParents.has(lesson.id);
+            return (
+              <div key={lesson.id} className="bg-gray-800 rounded-xl border border-gray-700 hover:border-gray-600 transition-colors overflow-hidden">
+                {/* ── Parent lesson header ── */}
+                <div className="p-4 sm:p-5">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 flex-1 min-w-0">
+                      {/* Index badge */}
+                      <div className="w-9 h-9 bg-emerald-600 rounded-lg flex items-center justify-center text-white font-bold flex-shrink-0 text-sm">
+                        {index + 1}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-base sm:text-lg font-semibold text-white break-words">{lesson.title}</h3>
+                        {lesson.description && (
+                          <p className="text-gray-400 mt-0.5 text-sm line-clamp-2">{lesson.description}</p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-3 mt-2 text-xs text-gray-500">
+                          <span className="flex items-center gap-1"><IconVideo />{lesson.videos.length} video{lesson.videos.length !== 1 ? 's' : ''}</span>
+                          <span className="flex items-center gap-1"><IconFile />{lesson.resources.length} resource{lesson.resources.length !== 1 ? 's' : ''}</span>
+                          {lesson.sub_lessons.length > 0 && (
+                            <span className="flex items-center gap-1 text-emerald-400">
+                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 10h16M4 14h8" />
+                              </svg>
+                              {lesson.sub_lessons.length} sub-lesson{lesson.sub_lessons.length !== 1 ? 's' : ''}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <div className="flex items-center gap-2 self-end sm:self-start">
-                    <button
-                      onClick={() => setPreviewLesson(lesson)}
-                      className="p-2 bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 transition-colors"
-                      title="Preview"
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                      </svg>
-                    </button>
-                    <button
-                      onClick={() => openEditModal(lesson)}
-                      className="p-2 bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 transition-colors"
-                      title="Edit"
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                      </svg>
-                    </button>
-                    <button
-                      onClick={() => setDeleteConfirm(lesson.id)}
-                      className="p-2 bg-red-500/20 text-red-400 rounded-lg hover:bg-red-500/30 transition-colors"
-                      title="Delete"
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                      </svg>
-                    </button>
+
+                    {/* Action buttons */}
+                    <div className="flex items-center gap-1.5 self-end sm:self-start flex-shrink-0">
+                      {lesson.sub_lessons.length > 0 && (
+                        <button
+                          onClick={() => setExpandedParents((prev) => {
+                            const next = new Set(prev);
+                            isExpanded ? next.delete(lesson.id) : next.add(lesson.id);
+                            return next;
+                          })}
+                          className="p-2 bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 transition-colors"
+                          title={isExpanded ? 'Collapse' : 'Expand'}
+                        >
+                          <svg className={`w-4 h-4 transition-transform ${isExpanded ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                          </svg>
+                        </button>
+                      )}
+                      <button onClick={() => { setPreviewLesson(lesson); setPreviewVideoIndex(0); }} className="p-2 bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 transition-colors" title="Preview">
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                        </svg>
+                      </button>
+                      <button onClick={() => openEditModal(lesson)} className="p-2 bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 transition-colors" title="Edit">
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                        </svg>
+                      </button>
+                      <button onClick={() => setDeleteConfirm(lesson.id)} className="p-2 bg-red-500/20 text-red-400 rounded-lg hover:bg-red-500/30 transition-colors" title="Delete">
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                      </button>
+                    </div>
                   </div>
                 </div>
+
+                {/* ── Sub-lessons ── */}
+                {isExpanded && lesson.sub_lessons.length > 0 && (
+                  <div>
+                    {lesson.sub_lessons.map((sub, si) => (
+                      <SubLessonRow key={sub.id} sub={sub} parentIndex={index} subIndex={si} />
+                    ))}
+                  </div>
+                )}
+
+                {/* ── Add sub-lesson footer ── */}
+                <div className="px-4 sm:px-5 py-2.5 border-t border-gray-700 bg-gray-800/60 flex items-center justify-between">
+                  <span className="text-xs text-gray-500">
+                    {lesson.sub_lessons.length === 0
+                      ? 'No sub-lessons yet'
+                      : `${lesson.sub_lessons.length} sub-lesson${lesson.sub_lessons.length !== 1 ? 's' : ''}`}
+                  </span>
+                  <button
+                    onClick={() => openCreateSubLessonModal(lesson)}
+                    className="flex items-center gap-1 text-xs text-emerald-400 hover:text-emerald-300 transition-colors font-medium"
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                    </svg>
+                    Add Sub-lesson
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
-      {/* Create/Edit Modal */}
+      {/* ════════════════════ Create / Edit Modal ════════════════════ */}
       {showModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4 overflow-y-auto">
           <div className="bg-gray-800 rounded-xl max-w-lg w-full p-4 sm:p-6 my-4 sm:my-8">
-            <h2 className="text-lg sm:text-xl font-semibold text-white mb-4 sm:mb-6">
-              {editingLesson ? 'Edit Lesson' : 'Create Lesson'}
+            {/* Header */}
+            <h2 className="text-lg sm:text-xl font-semibold text-white mb-1">
+              {editingLesson ? 'Edit Lesson' : parentForCreate ? 'Add Sub-lesson' : 'Add Topic'}
             </h2>
+            {parentForCreate && (
+              <p className="text-sm text-emerald-400 mb-4">
+                Under: <span className="font-medium">{parentForCreate.title}</span>
+              </p>
+            )}
+            {!parentForCreate && !editingLesson && (
+              <p className="text-xs text-gray-500 mb-4">
+                Topics are top-level groupings (e.g. "Embryology"). Add sub-lessons under each topic.
+              </p>
+            )}
+
             <form onSubmit={handleSubmit} className="space-y-4">
+              {/* Title */}
               <div>
-                <label className="block text-sm font-medium text-gray-300 mb-2">
-                  Title
-                </label>
+                <label className="block text-sm font-medium text-gray-300 mb-1.5">Title</label>
                 <input
                   type="text"
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                   required
-                  className="w-full px-4 py-3 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none"
-                  placeholder="Lesson title"
+                  className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none text-sm"
+                  placeholder={parentForCreate ? `e.g. ${parentForCreate.title}-1` : 'e.g. Embryology'}
                 />
               </div>
+
+              {/* Description */}
               <div>
-                <label className="block text-sm font-medium text-gray-300 mb-2">
-                  Description
-                </label>
+                <label className="block text-sm font-medium text-gray-300 mb-1.5">Description</label>
                 <textarea
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  rows={3}
-                  className="w-full px-4 py-3 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none resize-none"
-                  placeholder="Lesson description (optional)"
+                  rows={2}
+                  className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none resize-none text-sm"
+                  placeholder="Optional description"
                 />
               </div>
 
+              {/* ── Video upload (create) ── */}
               {!editingLesson && (
                 <>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-300 mb-2">
-                      Video Files
-                    </label>
-                    <div className="border-2 border-dashed border-gray-600 rounded-lg p-4 sm:p-6 text-center hover:border-gray-500 transition-colors">
-                      <input
-                        type="file"
-                        accept="video/*"
-                        multiple
-                        onChange={handleVideoFileChange}
-                        className="hidden"
-                        id="video-upload"
-                      />
-                      <label htmlFor="video-upload" className="cursor-pointer">
-                        <svg className="w-8 h-8 sm:w-10 sm:h-10 text-gray-500 mx-auto mb-2 sm:mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                        </svg>
-                        <p className="text-gray-400 text-sm sm:text-base">
-                          {videoFiles.length > 0
-                            ? `${videoFiles.length} video(s) selected`
-                            : 'Click to upload videos'}
-                        </p>
-                      </label>
-                    </div>
-                  </div>
+                  <DropZone
+                    id="video-upload"
+                    accept="video/*"
+                    label="Videos"
+                    selectedCount={videoFiles.length}
+                    onChange={handleVideoFileChange}
+                  >
+                    {/* Per-file title inputs */}
+                    {videoFiles.length > 0 && (
+                      <div className="mt-3 space-y-2">
+                        {videoFiles.map((file, i) => (
+                          <div key={i} className="flex items-center gap-2">
+                            <svg className="w-4 h-4 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            <span className="text-xs text-gray-500 truncate w-28 flex-shrink-0">{file.name}</span>
+                            <input
+                              type="text"
+                              value={videoTitles[i] ?? ''}
+                              onChange={(e) => {
+                                const next = [...videoTitles];
+                                next[i] = e.target.value;
+                                setVideoTitles(next);
+                              }}
+                              placeholder="Video title"
+                              className="flex-1 px-2.5 py-1 bg-gray-600 border border-gray-500 rounded text-white text-xs placeholder-gray-400 focus:ring-1 focus:ring-emerald-500 outline-none"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </DropZone>
 
-                  <div>
-                    <label className="block text-sm font-medium text-gray-300 mb-2">
-                      Resources (PDF, DOC, etc.)
-                    </label>
-                    <div className="border-2 border-dashed border-gray-600 rounded-lg p-4 sm:p-6 text-center hover:border-gray-500 transition-colors">
-                      <input
-                        type="file"
-                        accept=".pdf,.doc,.docx,.ppt,.pptx"
-                        multiple
-                        onChange={handleResourceFileChange}
-                        className="hidden"
-                        id="resource-upload"
-                      />
-                      <label htmlFor="resource-upload" className="cursor-pointer">
-                        <svg className="w-8 h-8 sm:w-10 sm:h-10 text-gray-500 mx-auto mb-2 sm:mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                        </svg>
-                        <p className="text-gray-400 text-sm sm:text-base">
-                          {resourceFiles.length > 0
-                            ? `${resourceFiles.length} file(s) selected`
-                            : 'Click to upload resources'}
-                        </p>
-                      </label>
-                    </div>
-                  </div>
+                  <DropZone
+                    id="resource-upload"
+                    accept=".pdf,.doc,.docx,.ppt,.pptx"
+                    label="Resources (PDF, DOC, etc.)"
+                    selectedCount={resourceFiles.length}
+                    onChange={handleResourceFileChange}
+                  />
                 </>
               )}
 
+              {/* ── Edit mode: manage existing + add new ── */}
               {editingLesson && (
                 <div className="space-y-4">
                   {/* Existing videos */}
                   {editingLesson.videos.length > 0 && (
                     <div>
-                      <h4 className="text-sm font-medium text-gray-300 mb-2">Existing Videos</h4>
-                      <div className="space-y-2">
+                      <p className="text-sm font-medium text-gray-300 mb-2">Existing Videos</p>
+                      <div className="space-y-1.5">
                         {editingLesson.videos.map((video) => (
-                          <div key={video.id} className="flex items-center justify-between p-2 bg-gray-700 rounded-lg">
-                            <span className="text-gray-300 text-sm truncate flex-1">{video.title || video.video_id}</span>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteVideoInModal(video.id)}
-                              disabled={deletingVideoId === video.id}
-                              className="ml-2 p-1 text-red-400 hover:text-red-300 disabled:opacity-50 flex-shrink-0"
-                              title="Delete video"
-                            >
-                              {deletingVideoId === video.id ? (
-                                <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
-                                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                                </svg>
-                              ) : (
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                </svg>
-                              )}
+                          <div key={video.id} className="flex items-center gap-2 p-2 bg-gray-700 rounded-lg">
+                            <svg className="w-4 h-4 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            <span className="text-gray-200 text-sm truncate flex-1">{video.title || video.video_id}</span>
+                            <button type="button" onClick={() => handleDeleteVideoInModal(video.id)} disabled={deletingVideoId === video.id} className="p-1 text-red-400 hover:text-red-300 disabled:opacity-50 flex-shrink-0">
+                              {deletingVideoId === video.id ? <IconSpin /> : <IconTrash />}
                             </button>
                           </div>
                         ))}
@@ -436,28 +596,16 @@ export default function LessonsPage() {
                   {/* Existing resources */}
                   {editingLesson.resources.length > 0 && (
                     <div>
-                      <h4 className="text-sm font-medium text-gray-300 mb-2">Existing Resources</h4>
-                      <div className="space-y-2">
+                      <p className="text-sm font-medium text-gray-300 mb-2">Existing Resources</p>
+                      <div className="space-y-1.5">
                         {editingLesson.resources.map((resource) => (
-                          <div key={resource.id} className="flex items-center justify-between p-2 bg-gray-700 rounded-lg">
-                            <span className="text-gray-300 text-sm truncate flex-1">{resource.title || 'Resource'}</span>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteResourceInModal(resource.id)}
-                              disabled={deletingResourceId === resource.id}
-                              className="ml-2 p-1 text-red-400 hover:text-red-300 disabled:opacity-50 flex-shrink-0"
-                              title="Delete resource"
-                            >
-                              {deletingResourceId === resource.id ? (
-                                <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
-                                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                                </svg>
-                              ) : (
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                </svg>
-                              )}
+                          <div key={resource.id} className="flex items-center gap-2 p-2 bg-gray-700 rounded-lg">
+                            <svg className="w-4 h-4 text-blue-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                            </svg>
+                            <span className="text-gray-200 text-sm truncate flex-1">{resource.title || 'Resource'}</span>
+                            <button type="button" onClick={() => handleDeleteResourceInModal(resource.id)} disabled={deletingResourceId === resource.id} className="p-1 text-red-400 hover:text-red-300 disabled:opacity-50 flex-shrink-0">
+                              {deletingResourceId === resource.id ? <IconSpin /> : <IconTrash />}
                             </button>
                           </div>
                         ))}
@@ -466,58 +614,69 @@ export default function LessonsPage() {
                   )}
 
                   {/* Add more videos */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-300 mb-2">Add Videos</label>
-                    <div className="border-2 border-dashed border-gray-600 rounded-lg p-4 text-center hover:border-gray-500 transition-colors">
-                      <input type="file" accept="video/*" multiple onChange={handleVideoFileChange} className="hidden" id="edit-video-upload" />
-                      <label htmlFor="edit-video-upload" className="cursor-pointer text-gray-400 text-sm">
-                        {videoFiles.length > 0 ? `${videoFiles.length} video(s) selected` : 'Click to add videos'}
-                      </label>
-                    </div>
-                  </div>
+                  <DropZone
+                    id="edit-video-upload"
+                    accept="video/*"
+                    label="Add Videos"
+                    selectedCount={videoFiles.length}
+                    onChange={handleVideoFileChange}
+                  >
+                    {videoFiles.length > 0 && (
+                      <div className="mt-3 space-y-2">
+                        {videoFiles.map((file, i) => (
+                          <div key={i} className="flex items-center gap-2">
+                            <svg className="w-4 h-4 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            <span className="text-xs text-gray-500 truncate w-28 flex-shrink-0">{file.name}</span>
+                            <input
+                              type="text"
+                              value={videoTitles[i] ?? ''}
+                              onChange={(e) => {
+                                const next = [...videoTitles];
+                                next[i] = e.target.value;
+                                setVideoTitles(next);
+                              }}
+                              placeholder="Video title"
+                              className="flex-1 px-2.5 py-1 bg-gray-600 border border-gray-500 rounded text-white text-xs placeholder-gray-400 focus:ring-1 focus:ring-emerald-500 outline-none"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </DropZone>
 
                   {/* Add more resources */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-300 mb-2">Add Resources</label>
-                    <div className="border-2 border-dashed border-gray-600 rounded-lg p-4 text-center hover:border-gray-500 transition-colors">
-                      <input type="file" accept=".pdf,.doc,.docx,.ppt,.pptx" multiple onChange={handleResourceFileChange} className="hidden" id="edit-resource-upload" />
-                      <label htmlFor="edit-resource-upload" className="cursor-pointer text-gray-400 text-sm">
-                        {resourceFiles.length > 0 ? `${resourceFiles.length} file(s) selected` : 'Click to add resources'}
-                      </label>
-                    </div>
-                  </div>
+                  <DropZone
+                    id="edit-resource-upload"
+                    accept=".pdf,.doc,.docx,.ppt,.pptx"
+                    label="Add Resources"
+                    selectedCount={resourceFiles.length}
+                    onChange={handleResourceFileChange}
+                  />
                 </div>
               )}
 
-              <div className="flex gap-3 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  disabled={submitting}
-                  className="flex-1 py-3 bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 transition-colors disabled:opacity-50"
-                >
+              {/* Footer buttons */}
+              <div className="flex gap-3 pt-2">
+                <button type="button" onClick={() => setShowModal(false)} disabled={submitting} className="flex-1 py-2.5 bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 transition-colors disabled:opacity-50 text-sm">
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="flex-1 py-3 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors disabled:opacity-50"
-                >
-                  {submitting ? 'Uploading...' : editingLesson ? 'Update' : 'Create'}
+                <button type="submit" disabled={submitting} className="flex-1 py-2.5 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors disabled:opacity-50 text-sm font-medium">
+                  {submitting ? 'Saving…' : editingLesson ? 'Update' : 'Create'}
                 </button>
               </div>
 
+              {/* Upload progress */}
               {submitting && uploadProgress > 0 && (
-                <div className="mt-4">
-                  <div className="flex justify-between text-sm text-gray-400 mb-1">
-                    <span>Uploading files...</span>
+                <div className="mt-2">
+                  <div className="flex justify-between text-xs text-gray-400 mb-1">
+                    <span>Uploading…</span>
                     <span>{uploadProgress}%</span>
                   </div>
-                  <div className="w-full bg-gray-700 rounded-full h-2">
-                    <div
-                      className="bg-emerald-500 h-2 rounded-full transition-all duration-300"
-                      style={{ width: `${uploadProgress}%` }}
-                    />
+                  <div className="w-full bg-gray-700 rounded-full h-1.5">
+                    <div className="bg-emerald-500 h-1.5 rounded-full transition-all duration-300" style={{ width: `${uploadProgress}%` }} />
                   </div>
                 </div>
               )}
@@ -526,51 +685,63 @@ export default function LessonsPage() {
         </div>
       )}
 
-      {/* Preview Modal */}
+      {/* ════════════════════ Preview Modal ════════════════════ */}
       {previewLesson && (
         <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-2 sm:p-4 overflow-y-auto">
           <div className="bg-gray-800 rounded-xl max-w-4xl w-full my-4 sm:my-8">
             <div className="p-4 sm:p-6 border-b border-gray-700 flex items-center justify-between gap-4">
-              <h2 className="text-lg sm:text-xl font-semibold text-white line-clamp-1">{previewLesson.title}</h2>
-              <button
-                onClick={() => setPreviewLesson(null)}
-                className="text-gray-400 hover:text-white transition-colors"
-              >
+              <div>
+                <h2 className="text-lg sm:text-xl font-semibold text-white line-clamp-1">{previewLesson.title}</h2>
+                {previewLesson.parent_id && <p className="text-xs text-gray-500 mt-0.5">Sub-lesson</p>}
+              </div>
+              <button onClick={() => setPreviewLesson(null)} className="text-gray-400 hover:text-white transition-colors flex-shrink-0">
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
             </div>
-            <div className="p-4 sm:p-6">
+            <div className="p-4 sm:p-6 space-y-6">
               {previewLesson.description && (
-                <p className="text-gray-400 mb-4 sm:mb-6 text-sm sm:text-base">{previewLesson.description}</p>
+                <p className="text-gray-400 text-sm sm:text-base">{previewLesson.description}</p>
               )}
 
+              {/* Videos */}
               {previewLesson.videos.length > 0 && (
-                <div className="mb-4 sm:mb-6">
-                  <h3 className="text-base sm:text-lg font-medium text-white mb-3 sm:mb-4">Videos</h3>
+                <div>
+                  <h3 className="text-base font-medium text-white mb-3">Videos</h3>
+                  {/* Tab bar for multiple videos */}
+                  {previewLesson.videos.length > 1 && (
+                    <div className="flex flex-wrap gap-2 mb-3">
+                      {previewLesson.videos.map((v, i) => (
+                        <button
+                          key={v.id}
+                          onClick={() => setPreviewVideoIndex(i)}
+                          className={`px-3 py-1 rounded-lg text-sm transition-colors ${previewVideoIndex === i ? 'bg-emerald-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}
+                        >
+                          {v.title || `Part ${i + 1}`}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <div className="aspect-video bg-black rounded-lg overflow-hidden">
                     <iframe
-                      src={getBunnyEmbedUrl(previewLesson.videos[0].video_id)}
+                      src={getBunnyEmbedUrl(previewLesson.videos[previewVideoIndex]?.video_id ?? previewLesson.videos[0].video_id)}
                       className="w-full h-full"
                       allowFullScreen
                     />
                   </div>
-                  {previewLesson.videos.length > 1 && (
-                    <div className="mt-3 sm:mt-4 flex flex-wrap gap-2">
-                      {previewLesson.videos.map((video, idx) => (
-                        <span key={video.id} className="px-2 sm:px-3 py-1 bg-gray-700 text-gray-300 rounded-lg text-xs sm:text-sm">
-                          {video.title || `Part ${idx + 1}`}
-                        </span>
-                      ))}
-                    </div>
+                  {previewLesson.videos[previewVideoIndex] && (
+                    <p className="text-xs text-gray-500 mt-2">
+                      {previewLesson.videos[previewVideoIndex].title || `Part ${previewVideoIndex + 1}`}
+                    </p>
                   )}
                 </div>
               )}
 
+              {/* Resources */}
               {previewLesson.resources.length > 0 && (
                 <div>
-                  <h3 className="text-base sm:text-lg font-medium text-white mb-3 sm:mb-4">Resources</h3>
+                  <h3 className="text-base font-medium text-white mb-3">Resources</h3>
                   <div className="space-y-2">
                     {previewLesson.resources.map((resource) => (
                       <a
@@ -583,7 +754,7 @@ export default function LessonsPage() {
                         <svg className="w-5 h-5 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
                         </svg>
-                        <span className="text-gray-300 text-sm sm:text-base truncate">{resource.title || 'Resource'}</span>
+                        <span className="text-gray-300 text-sm truncate">{resource.title || 'Resource'}</span>
                       </a>
                     ))}
                   </div>
@@ -591,39 +762,32 @@ export default function LessonsPage() {
               )}
 
               {previewLesson.videos.length === 0 && previewLesson.resources.length === 0 && (
-                <p className="text-gray-500 text-center py-8">No content available for this lesson.</p>
+                <p className="text-gray-500 text-center py-8 text-sm">No content added to this lesson yet.</p>
               )}
             </div>
           </div>
         </div>
       )}
 
-      {/* Delete Confirmation Modal */}
+      {/* ════════════════════ Delete Confirmation ════════════════════ */}
       {deleteConfirm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-2 sm:p-4">
-          <div className="bg-gray-800 rounded-xl max-w-sm w-full p-4 sm:p-6 text-center">
-            <div className="w-14 h-14 sm:w-16 sm:h-16 bg-red-500/20 rounded-full flex items-center justify-center mx-auto mb-4">
-              <svg className="w-7 h-7 sm:w-8 sm:h-8 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-gray-800 rounded-xl max-w-sm w-full p-5 sm:p-6 text-center">
+            <div className="w-14 h-14 bg-red-500/20 rounded-full flex items-center justify-center mx-auto mb-4">
+              <svg className="w-7 h-7 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
               </svg>
             </div>
-            <h3 className="text-lg sm:text-xl font-semibold text-white mb-2">Delete Lesson?</h3>
-            <p className="text-gray-400 mb-4 sm:mb-6 text-sm sm:text-base">
-              This will permanently delete this lesson and all its videos and notes. This action cannot be undone.
+            <h3 className="text-lg font-semibold text-white mb-2">Delete Lesson?</h3>
+            <p className="text-gray-400 mb-5 text-sm">
+              This will permanently delete this lesson, all its sub-lessons, videos, and resources. This cannot be undone.
             </p>
             <div className="flex gap-3">
-              <button
-                onClick={() => setDeleteConfirm(null)}
-                className="flex-1 py-3 bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 transition-colors"
-              >
+              <button onClick={() => setDeleteConfirm(null)} className="flex-1 py-2.5 bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 transition-colors text-sm">
                 Cancel
               </button>
-              <button
-                onClick={() => handleDelete(deleteConfirm)}
-                disabled={deleting}
-                className="flex-1 py-3 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
-              >
-                {deleting ? 'Deleting...' : 'Delete'}
+              <button onClick={() => handleDelete(deleteConfirm)} disabled={deleting} className="flex-1 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50 text-sm font-medium">
+                {deleting ? 'Deleting…' : 'Delete'}
               </button>
             </div>
           </div>

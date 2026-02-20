@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { getStudents, verifyStudent, Student, Pagination } from '@/lib/api';
+import { getStudents, verifyStudent, getEnrollments, deleteEnrollment, Student, Enrollment, Pagination } from '@/lib/api';
 import Image from 'next/image';
 
 type StatusFilter = 'all' | 'pending' | 'approved' | 'rejected';
@@ -20,6 +20,11 @@ export default function StudentsPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
   const [showRejectModal, setShowRejectModal] = useState(false);
+
+  const [studentEnrollments, setStudentEnrollments] = useState<Enrollment[]>([]);
+  const [enrollmentsLoading, setEnrollmentsLoading] = useState(false);
+  const [unenrollConfirm, setUnenrollConfirm] = useState<Enrollment | null>(null);
+  const [unenrollLoading, setUnenrollLoading] = useState(false);
 
   useEffect(() => {
     fetchStudents();
@@ -64,6 +69,34 @@ export default function StudentsPage() {
       console.error('Failed to reject student:', error);
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  const openStudentModal = async (student: Student) => {
+    setSelectedStudent(student);
+    setStudentEnrollments([]);
+    setEnrollmentsLoading(true);
+    try {
+      const res = await getEnrollments(1, 100, undefined, undefined, student.id);
+      setStudentEnrollments(res.data.enrollments);
+    } catch {
+      // non-critical – modal still works without enrollment list
+    } finally {
+      setEnrollmentsLoading(false);
+    }
+  };
+
+  const handleUnenroll = async () => {
+    if (!unenrollConfirm) return;
+    setUnenrollLoading(true);
+    try {
+      await deleteEnrollment(unenrollConfirm.id);
+      setStudentEnrollments((prev) => prev.filter((e) => e.id !== unenrollConfirm.id));
+      setUnenrollConfirm(null);
+    } catch (error) {
+      console.error('Failed to unenroll student:', error);
+    } finally {
+      setUnenrollLoading(false);
     }
   };
 
@@ -184,7 +217,7 @@ export default function StudentsPage() {
                     <td className="px-6 py-4">
                       <div className="flex gap-2">
                         <button
-                          onClick={() => setSelectedStudent(student)}
+                          onClick={() => openStudentModal(student)}
                           className="px-3 py-1.5 bg-gray-700 text-gray-300 text-sm rounded hover:bg-gray-600 transition"
                         >
                           View
@@ -302,6 +335,51 @@ export default function StudentsPage() {
                 </div>
               </div>
 
+              {/* Enrollments */}
+              <div>
+                <p className="text-gray-400 text-sm mb-2">Course Enrollments</p>
+                {enrollmentsLoading ? (
+                  <div className="flex items-center gap-2 text-gray-500 text-sm py-2">
+                    <div className="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-emerald-500" />
+                    Loading enrollments...
+                  </div>
+                ) : studentEnrollments.length === 0 ? (
+                  <p className="text-gray-500 text-sm py-2">No enrollments found.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {studentEnrollments.map((enrollment) => (
+                      <div
+                        key={enrollment.id}
+                        className="flex items-center justify-between gap-3 bg-gray-700 rounded-lg px-4 py-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-white text-sm font-medium truncate">
+                            {enrollment.course?.title ?? 'Unknown Course'}
+                          </p>
+                          <span
+                            className={`text-xs font-medium ${
+                              enrollment.status === 'approved'
+                                ? 'text-emerald-400'
+                                : enrollment.status === 'rejected'
+                                ? 'text-red-400'
+                                : 'text-yellow-400'
+                            }`}
+                          >
+                            {enrollment.status.charAt(0).toUpperCase() + enrollment.status.slice(1)}
+                          </span>
+                        </div>
+                        <button
+                          onClick={() => setUnenrollConfirm(enrollment)}
+                          className="flex-shrink-0 px-3 py-1.5 text-xs font-medium bg-red-500/20 text-red-400 rounded-lg hover:bg-red-500/30 transition"
+                        >
+                          Unenroll
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {/* Payment Proof */}
               {selectedStudent.payment_proof && (
                 <div>
@@ -339,6 +417,51 @@ export default function StudentsPage() {
                   </button>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Unenroll Confirmation Modal */}
+      {unenrollConfirm && (
+        <div
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-[60] p-4"
+          onClick={() => setUnenrollConfirm(null)}
+        >
+          <div
+            className="bg-gray-800 rounded-xl max-w-sm w-full p-6 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-14 h-14 bg-red-500/20 rounded-full flex items-center justify-center mx-auto mb-4">
+              <svg className="w-7 h-7 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7a4 4 0 11-8 0 4 4 0 018 0zM9 14a6 6 0 00-6 6v1h12v-1a6 6 0 00-6-6zM21 12h-6" />
+              </svg>
+            </div>
+            <h3 className="text-lg font-semibold text-white mb-1">Unenroll Student?</h3>
+            <p className="text-gray-400 text-sm mb-1">
+              Remove <span className="text-white font-medium">{selectedStudent?.full_name}</span> from
+            </p>
+            <p className="text-emerald-400 font-medium text-sm mb-5">
+              {unenrollConfirm.course?.title ?? 'this course'}
+            </p>
+            <p className="text-gray-500 text-xs mb-6">
+              This will permanently delete the enrollment record. The student will need to re-enroll to regain access.
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={() => setUnenrollConfirm(null)}
+                disabled={unenrollLoading}
+                className="flex-1 py-2.5 bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 transition disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleUnenroll}
+                disabled={unenrollLoading}
+                className="flex-1 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 transition disabled:opacity-50 font-medium"
+              >
+                {unenrollLoading ? 'Removing...' : 'Unenroll'}
+              </button>
             </div>
           </div>
         </div>
