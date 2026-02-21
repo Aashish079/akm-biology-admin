@@ -253,26 +253,31 @@ export interface LessonVideo {
   created_at: string;
 }
 
-export interface LessonNote {
+export interface LessonResource {
   id: string;
   title: string | null;
-  lecture_note_path: string;
+  file_path: string;
   created_at: string;
 }
 
 export interface Lesson {
   id: string;
   course_id: string;
+  parent_id: string | null;
   title: string;
   description: string | null;
   videos: LessonVideo[];
-  notes: LessonNote[];
+  resources: LessonResource[];
+  sub_lessons: Lesson[];
   created_at: string;
 }
 
 export interface LessonsResponse {
   message: string;
-  data: Lesson[];
+  data: {
+    lessons: Lesson[];
+    pagination: Pagination;
+  };
 }
 
 export interface LessonResponse {
@@ -280,38 +285,54 @@ export interface LessonResponse {
   data: Lesson;
 }
 
-export const getLessons = (courseId: string): Promise<LessonsResponse> =>
-  apiClient(`/lessons/course/${courseId}`);
+export const getLessons = (courseId: string, page: number = 1, limit: number = 100): Promise<LessonsResponse> =>
+  apiClient(`/lessons/course/${courseId}?page=${page}&limit=${limit}`);
 
 export const getLesson = (lessonId: string): Promise<LessonResponse> =>
   apiClient(`/lessons/${lessonId}`);
 
 export const createLesson = async (
   courseId: string,
-  data: { title: string; description?: string },
+  data: { title: string; description?: string; parent_id?: string },
   videoFiles?: File[],
-  noteFiles?: File[],
-  onProgress?: (percent: number) => void
+  resourceFiles?: File[],
+  onProgress?: (percent: number) => void,
+  videoTitles?: string[]
 ): Promise<LessonResponse> => {
+  // Step 1: Create lesson with JSON body
+  onProgress?.(5);
+  const lessonRes = await apiClient<LessonResponse>(`/lessons/course/${courseId}`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+
+  const lessonId = (lessonRes.data as any).id as string;
+
+  // Step 2: Upload videos if provided (5-90%)
+  if (videoFiles && videoFiles.length > 0) {
+    await addLessonVideos(lessonId, videoFiles, videoTitles, (p) => onProgress?.(5 + Math.round(p * 0.85)));
+  }
+
+  // Step 3: Upload resources if provided (90-100%)
+  if (resourceFiles && resourceFiles.length > 0) {
+    onProgress?.(90);
+    await addLessonResources(lessonId, resourceFiles);
+  }
+
+  onProgress?.(100);
+  return lessonRes;
+};
+
+export const addLessonVideos = (
+  lessonId: string,
+  videoFiles: File[],
+  videoTitles?: string[],
+  onProgress?: (percent: number) => void
+): Promise<{ message: string; data: LessonVideo[] }> => {
   const token = typeof window !== 'undefined' ? localStorage.getItem('admin_token') : null;
-
   const formData = new FormData();
-  formData.append('title', data.title);
-  if (data.description) {
-    formData.append('description', data.description);
-  }
-
-  if (videoFiles) {
-    videoFiles.forEach((file) => {
-      formData.append('video_files', file);
-    });
-  }
-
-  if (noteFiles) {
-    noteFiles.forEach((file) => {
-      formData.append('lecture_notes', file);
-    });
-  }
+  videoFiles.forEach((file) => formData.append('video_files', file));
+  videoTitles?.forEach((title) => formData.append('video_titles', title));
 
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -321,29 +342,26 @@ export const createLesson = async (
     // Phase 1: Browser → Backend upload (0-70%)
     xhr.upload.addEventListener('progress', (e) => {
       if (e.lengthComputable && onProgress) {
-        // Scale actual upload to 0-70%
         currentProgress = Math.round((e.loaded / e.total) * 70);
         onProgress(currentProgress);
       }
     });
 
-    // Phase 2: When upload completes, simulate progress while backend processes
+    // Phase 2: Simulate 70-95% while backend processes to Bunny.net
     xhr.upload.addEventListener('load', () => {
       if (onProgress && currentProgress < 70) {
         currentProgress = 70;
         onProgress(70);
       }
-      // Simulate 70-95% while waiting for backend to upload to Bunny.net
       simulationInterval = setInterval(() => {
         if (currentProgress < 95) {
           currentProgress += 1;
           onProgress?.(currentProgress);
         }
-      }, 500); // Increment every 500ms
+      }, 500);
     });
 
     xhr.addEventListener('load', () => {
-      // Clear simulation and jump to 100%
       if (simulationInterval) clearInterval(simulationInterval);
       onProgress?.(100);
 
@@ -356,9 +374,9 @@ export const createLesson = async (
       } else {
         try {
           const error = JSON.parse(xhr.responseText);
-          reject(new Error(error.detail || 'Failed to create lesson'));
+          reject(new Error(error.detail || 'Failed to upload videos'));
         } catch {
-          reject(new Error(`Failed to create lesson (${xhr.status})`));
+          reject(new Error(`Failed to upload videos (${xhr.status})`));
         }
       }
     });
@@ -372,11 +390,35 @@ export const createLesson = async (
       reject(new Error('Upload timed out - please try again'));
     });
 
-    xhr.open('POST', `${API_URL}/lessons/course/${courseId}`);
-    xhr.timeout = 600000; // 10 minute timeout for large video uploads
+    xhr.open('POST', `${API_URL}/lessons/${lessonId}/videos`);
+    xhr.timeout = 600000;
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     xhr.send(formData);
   });
+};
+
+export const addLessonResources = async (
+  lessonId: string,
+  resourceFiles: File[]
+): Promise<{ message: string; data: LessonResource[] }> => {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('admin_token') : null;
+  const formData = new FormData();
+  resourceFiles.forEach((file) => formData.append('resource_files', file));
+
+  const response = await fetch(`${API_URL}/lessons/${lessonId}/resources`, {
+    method: 'POST',
+    headers: {
+      ...(token && { Authorization: `Bearer ${token}` }),
+    },
+    body: formData,
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ detail: 'Failed to upload resources' }));
+    throw new Error(error.detail || `Failed to upload resources (${response.status})`);
+  }
+
+  return response.json();
 };
 
 export const updateLesson = (lessonId: string, data: { title?: string; description?: string }): Promise<LessonResponse> =>
@@ -389,6 +431,12 @@ export const deleteLesson = (lessonId: string): Promise<{ message: string }> =>
   apiClient(`/lessons/${lessonId}`, {
     method: 'DELETE',
   });
+
+export const deleteVideo = (videoId: string): Promise<{ message: string }> =>
+  apiClient(`/lessons/videos/${videoId}`, { method: 'DELETE' });
+
+export const deleteResource = (resourceId: string): Promise<{ message: string }> =>
+  apiClient(`/lessons/resources/${resourceId}`, { method: 'DELETE' });
 
 // Enrollments
 export interface EnrollmentUser {
@@ -423,13 +471,16 @@ export interface EnrollmentListResponse {
   };
 }
 
-export const getEnrollments = (page: number = 1, pageSize: number = 10, status?: string, courseId?: string): Promise<EnrollmentListResponse> => {
+export const getEnrollments = (page: number = 1, pageSize: number = 10, status?: string, courseId?: string, userId?: string): Promise<EnrollmentListResponse> => {
   let url = `/enrollments?page=${page}&page_size=${pageSize}`;
   if (status) {
     url += `&status=${status}`;
   }
   if (courseId) {
     url += `&course_id=${courseId}`;
+  }
+  if (userId) {
+    url += `&user_id=${userId}`;
   }
   return apiClient(url);
 };
@@ -439,6 +490,9 @@ export const approveEnrollment = (enrollmentId: string, approved: boolean, remar
     method: 'PUT',
     body: JSON.stringify({ approved, remarks }),
   });
+
+export const deleteEnrollment = (enrollmentId: string): Promise<{ message: string }> =>
+  apiClient(`/enrollments/${enrollmentId}`, { method: 'DELETE' });
 
 // Static file URL helper
 export const getStaticUrl = (path: string): string => {
