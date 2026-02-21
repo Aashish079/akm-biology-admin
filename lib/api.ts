@@ -432,6 +432,12 @@ export const deleteLesson = (lessonId: string): Promise<{ message: string }> =>
     method: 'DELETE',
   });
 
+export const updateVideoTitle = (videoId: string, title: string): Promise<{ message: string; data: LessonVideo }> =>
+  apiClient(`/lessons/videos/${videoId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ title }),
+  });
+
 export const deleteVideo = (videoId: string): Promise<{ message: string }> =>
   apiClient(`/lessons/videos/${videoId}`, { method: 'DELETE' });
 
