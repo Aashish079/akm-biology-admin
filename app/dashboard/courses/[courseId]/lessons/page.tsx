@@ -55,12 +55,22 @@ export default function LessonsPage() {
         getCourses(),
         getLessons(courseId),
       ]);
-      const found = coursesRes.data.find((c) => c.id === courseId);
+      const found = Array.isArray(coursesRes?.data)
+        ? coursesRes.data.find((c) => c.id === courseId)
+        : null;
       setCourse(found || null);
-      const list = lessonsRes.data.lessons;
+      const list: Lesson[] = Array.isArray(lessonsRes?.data?.lessons)
+        ? lessonsRes.data.lessons
+        : [];
       setLessons(list);
       // Auto-expand parents that already have sub-lessons
-      setExpandedParents(new Set(list.filter((l) => l.sub_lessons.length > 0).map((l) => l.id)));
+      setExpandedParents(
+        new Set(
+          list
+            .filter((l) => Array.isArray(l.sub_lessons) && l.sub_lessons.length > 0)
+            .map((l) => l.id),
+        ),
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load data');
     } finally {
@@ -209,7 +219,10 @@ export default function LessonsPage() {
   };
 
   // ── Total lesson count (parents + sub-lessons) ────────────────────────────
-  const totalLessons = lessons.reduce((acc, l) => acc + 1 + l.sub_lessons.length, 0);
+  const totalLessons = lessons.reduce(
+    (acc, l) => acc + 1 + (Array.isArray(l.sub_lessons) ? l.sub_lessons.length : 0),
+    0,
+  );
 
   // ── Shared icon paths ─────────────────────────────────────────────────────
   const IconVideo = () => (
@@ -396,7 +409,7 @@ export default function LessonsPage() {
                         <div className="flex flex-wrap items-center gap-3 mt-2 text-xs text-gray-500">
                           <span className="flex items-center gap-1"><IconVideo />{lesson.videos.length} video{lesson.videos.length !== 1 ? 's' : ''}</span>
                           <span className="flex items-center gap-1"><IconFile />{lesson.resources.length} resource{lesson.resources.length !== 1 ? 's' : ''}</span>
-                          {lesson.sub_lessons.length > 0 && (
+                          {(lesson.sub_lessons?.length ?? 0) > 0 && (
                             <span className="flex items-center gap-1 text-emerald-400">
                               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 10h16M4 14h8" />
@@ -410,7 +423,7 @@ export default function LessonsPage() {
 
                     {/* Action buttons */}
                     <div className="flex items-center gap-1.5 self-end sm:self-start flex-shrink-0">
-                      {lesson.sub_lessons.length > 0 && (
+                      {(lesson.sub_lessons?.length ?? 0) > 0 && (
                         <button
                           onClick={() => setExpandedParents((prev) => {
                             const next = new Set(prev);
@@ -446,9 +459,9 @@ export default function LessonsPage() {
                 </div>
 
                 {/* ── Sub-lessons ── */}
-                {isExpanded && lesson.sub_lessons.length > 0 && (
+                {isExpanded && (lesson.sub_lessons?.length ?? 0) > 0 && (
                   <div>
-                    {lesson.sub_lessons.map((sub, si) => (
+                    {(lesson.sub_lessons ?? []).map((sub, si) => (
                       <SubLessonRow key={sub.id} sub={sub} parentIndex={index} subIndex={si} />
                     ))}
                   </div>
@@ -457,9 +470,9 @@ export default function LessonsPage() {
                 {/* ── Add sub-lesson footer ── */}
                 <div className="px-4 sm:px-5 py-2.5 border-t border-gray-700 bg-gray-800/60 flex items-center justify-between">
                   <span className="text-xs text-gray-500">
-                    {lesson.sub_lessons.length === 0
+                    {(lesson.sub_lessons?.length ?? 0) === 0
                       ? 'No sub-lessons yet'
-                      : `${lesson.sub_lessons.length} sub-lesson${lesson.sub_lessons.length !== 1 ? 's' : ''}`}
+                      : `${lesson.sub_lessons!.length} sub-lesson${lesson.sub_lessons!.length !== 1 ? 's' : ''}`}
                   </span>
                   <button
                     onClick={() => openCreateSubLessonModal(lesson)}
