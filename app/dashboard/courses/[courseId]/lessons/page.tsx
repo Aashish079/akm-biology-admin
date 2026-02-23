@@ -51,8 +51,10 @@ export default function LessonsPage() {
   const [expandedParents, setExpandedParents] = useState<Set<string>>(new Set());
 
   // ── Drag-and-drop reorder state ───────────────────────────────────────────
-  const [draggedSub, setDraggedSub] = useState<{ parentId: string; index: number } | null>(null);
-  const [dragOverSub, setDragOverSub] = useState<{ parentId: string; index: number } | null>(null);
+  // fromIndex: which sub-lesson is being dragged
+  const [draggedSub, setDraggedSub] = useState<{ parentId: string; fromIndex: number } | null>(null);
+  // insertBefore: the index the item will be inserted *before* when dropped (0 … n)
+  const [dragInsert, setDragInsert] = useState<{ parentId: string; insertBefore: number } | null>(null);
   const [reorderingParentId, setReorderingParentId] = useState<string | null>(null);
 
   useEffect(() => { fetchData(); }, [courseId]);
@@ -237,24 +239,43 @@ export default function LessonsPage() {
   };
 
   // ── Sub-lesson drag-and-drop reorder ─────────────────────────────────────
-  const handleSubDragStart = (parentId: string, index: number) => {
-    setDraggedSub({ parentId, index });
+  const handleSubDragStart = (parentId: string, fromIndex: number) => {
+    setDraggedSub({ parentId, fromIndex });
   };
 
-  const handleSubDragOver = (e: React.DragEvent, parentId: string, index: number) => {
+  // Called on each row — detects upper/lower half to pick the insertion point
+  const handleSubRowDragOver = (e: React.DragEvent<HTMLDivElement>, parentId: string, rowIndex: number) => {
     e.preventDefault();
+    e.stopPropagation();
     if (!draggedSub || draggedSub.parentId !== parentId) return;
-    if (dragOverSub?.parentId !== parentId || dragOverSub?.index !== index) {
-      setDragOverSub({ parentId, index });
-    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const insertBefore = e.clientY < rect.top + rect.height / 2 ? rowIndex : rowIndex + 1;
+    setDragInsert((prev) =>
+      prev?.parentId === parentId && prev.insertBefore === insertBefore ? prev : { parentId, insertBefore },
+    );
   };
 
-  const handleSubDrop = async (e: React.DragEvent, parentId: string, toIndex: number) => {
+  // Called on the container so dragging into blank space below last item works
+  const handleContainerDragOver = (e: React.DragEvent<HTMLDivElement>, parentId: string, total: number) => {
     e.preventDefault();
     if (!draggedSub || draggedSub.parentId !== parentId) return;
-    const fromIndex = draggedSub.index;
+    setDragInsert((prev) =>
+      prev?.parentId === parentId && prev.insertBefore === total ? prev : { parentId, insertBefore: total },
+    );
+  };
+
+  const handleSubDrop = async (e: React.DragEvent, parentId: string) => {
+    e.preventDefault();
+    if (!draggedSub || draggedSub.parentId !== parentId || dragInsert === null) return;
+
+    const fromIndex = draggedSub.fromIndex;
+    // insertBefore is the index BEFORE which we place the item in the original array;
+    // after removing the dragged item, we need to adjust the target index.
+    let toIndex = dragInsert.insertBefore;
+    if (toIndex > fromIndex) toIndex--;
+
     setDraggedSub(null);
-    setDragOverSub(null);
+    setDragInsert(null);
     if (fromIndex === toIndex) return;
 
     const parentLesson = lessons.find((l) => l.id === parentId);
@@ -280,7 +301,7 @@ export default function LessonsPage() {
 
   const handleSubDragEnd = () => {
     setDraggedSub(null);
-    setDragOverSub(null);
+    setDragInsert(null);
   };
 
   // ── Total lesson count (parents + sub-lessons) ────────────────────────────
@@ -315,27 +336,24 @@ export default function LessonsPage() {
 
   // ── Sub-lesson row (compact) ───────────────────────────────────────────────
   const SubLessonRow = ({
-    sub, parentIndex, subIndex, parentId, isDragging, isDragOver, onDragStart, onDragOver, onDrop, onDragEnd,
+    sub, parentIndex, subIndex, parentId, isDragging, onDragStart, onDragOver, onDragEnd,
   }: {
     sub: Lesson; parentIndex: number; subIndex: number; parentId: string;
-    isDragging: boolean; isDragOver: boolean;
+    isDragging: boolean;
     onDragStart: () => void;
-    onDragOver: (e: React.DragEvent) => void;
-    onDrop: (e: React.DragEvent) => void;
+    onDragOver: (e: React.DragEvent<HTMLDivElement>) => void;
     onDragEnd: () => void;
   }) => (
     <div
       draggable
       onDragStart={onDragStart}
       onDragOver={onDragOver}
-      onDrop={onDrop}
       onDragEnd={onDragEnd}
-      className={`flex items-center gap-3 pl-4 pr-3 py-3 border-t border-gray-700 transition-colors group cursor-grab active:cursor-grabbing select-none
-        ${isDragging ? 'opacity-40 bg-gray-700/60' : ''}
-        ${isDragOver && !isDragging ? 'bg-emerald-900/30 border-t-2 border-t-emerald-500' : 'bg-gray-750 hover:bg-gray-700/50'}`}
+      className={`flex items-center gap-3 pl-4 pr-3 py-3 border-t border-gray-700 transition-colors group cursor-grab active:cursor-grabbing select-none hover:bg-gray-700/50
+        ${isDragging ? 'opacity-30' : ''}`}
     >
       {/* drag handle */}
-      <div className="flex-shrink-0 text-gray-600 hover:text-gray-400 transition-colors cursor-grab">
+      <div className="flex-shrink-0 text-gray-600 group-hover:text-gray-400 transition-colors">
         <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
           <path d="M8 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm8-12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0z" />
         </svg>
@@ -543,7 +561,10 @@ export default function LessonsPage() {
 
                 {/* ── Sub-lessons ── */}
                 {isExpanded && (lesson.sub_lessons?.length ?? 0) > 0 && (
-                  <div>
+                  <div
+                    onDragOver={(e) => handleContainerDragOver(e, lesson.id, lesson.sub_lessons?.length ?? 0)}
+                    onDrop={(e) => handleSubDrop(e, lesson.id)}
+                  >
                     {reorderingParentId === lesson.id && (
                       <div className="flex items-center gap-2 px-4 py-1.5 bg-emerald-900/20 border-t border-gray-700">
                         <IconSpin />
@@ -551,20 +572,27 @@ export default function LessonsPage() {
                       </div>
                     )}
                     {(lesson.sub_lessons ?? []).map((sub, si) => (
-                      <SubLessonRow
-                        key={sub.id}
-                        sub={sub}
-                        parentIndex={index}
-                        subIndex={si}
-                        parentId={lesson.id}
-                        isDragging={draggedSub?.parentId === lesson.id && draggedSub?.index === si}
-                        isDragOver={dragOverSub?.parentId === lesson.id && dragOverSub?.index === si}
-                        onDragStart={() => handleSubDragStart(lesson.id, si)}
-                        onDragOver={(e) => handleSubDragOver(e, lesson.id, si)}
-                        onDrop={(e) => handleSubDrop(e, lesson.id, si)}
-                        onDragEnd={handleSubDragEnd}
-                      />
+                      <div key={sub.id}>
+                        {/* Insertion line ABOVE this item */}
+                        {dragInsert?.parentId === lesson.id && dragInsert.insertBefore === si && (
+                          <div className="h-0.5 bg-emerald-500 mx-3 rounded-full" />
+                        )}
+                        <SubLessonRow
+                          sub={sub}
+                          parentIndex={index}
+                          subIndex={si}
+                          parentId={lesson.id}
+                          isDragging={draggedSub?.parentId === lesson.id && draggedSub?.fromIndex === si}
+                          onDragStart={() => handleSubDragStart(lesson.id, si)}
+                          onDragOver={(e) => handleSubRowDragOver(e, lesson.id, si)}
+                          onDragEnd={handleSubDragEnd}
+                        />
+                      </div>
                     ))}
+                    {/* Insertion line AFTER last item */}
+                    {dragInsert?.parentId === lesson.id && dragInsert.insertBefore === (lesson.sub_lessons?.length ?? 0) && (
+                      <div className="h-0.5 bg-emerald-500 mx-3 rounded-full" />
+                    )}
                   </div>
                 )}
 
