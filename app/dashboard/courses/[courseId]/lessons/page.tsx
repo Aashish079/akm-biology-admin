@@ -674,51 +674,52 @@ export default function LessonsPage() {
                 />
               </div>
 
-              {/* ── Video upload (create) ── */}
-              {!editingLesson && (
-                <>
-                  <DropZone
-                    id="video-upload"
-                    accept="video/*"
-                    label="Videos"
-                    selectedCount={videoFiles.length}
-                    onChange={handleVideoFileChange}
-                  >
-                    {/* Per-file title inputs */}
-                    {videoFiles.length > 0 && (
-                      <div className="mt-3 space-y-2">
-                        {videoFiles.map((file, i) => (
-                          <div key={i} className="flex items-center gap-2">
-                            <svg className="w-4 h-4 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
-                            <span className="text-xs text-gray-500 truncate w-28 flex-shrink-0">{file.name}</span>
-                            <input
-                              type="text"
-                              value={videoTitles[i] ?? ''}
-                              onChange={(e) => {
-                                const next = [...videoTitles];
-                                next[i] = e.target.value;
-                                setVideoTitles(next);
-                              }}
-                              placeholder="Video title"
-                              className="flex-1 px-2.5 py-1 bg-gray-600 border border-gray-500 rounded text-white text-xs placeholder-gray-400 focus:ring-1 focus:ring-emerald-500 outline-none"
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </DropZone>
+              {/* ── Video upload (sub-lesson create only) ── */}
+              {!editingLesson && parentForCreate && (
+                <DropZone
+                  id="video-upload"
+                  accept="video/*"
+                  label="Videos"
+                  selectedCount={videoFiles.length}
+                  onChange={handleVideoFileChange}
+                >
+                  {/* Per-file title inputs */}
+                  {videoFiles.length > 0 && (
+                    <div className="mt-3 space-y-2">
+                      {videoFiles.map((file, i) => (
+                        <div key={i} className="flex items-center gap-2">
+                          <svg className="w-4 h-4 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                          </svg>
+                          <span className="text-xs text-gray-500 truncate w-28 flex-shrink-0">{file.name}</span>
+                          <input
+                            type="text"
+                            value={videoTitles[i] ?? ''}
+                            onChange={(e) => {
+                              const next = [...videoTitles];
+                              next[i] = e.target.value;
+                              setVideoTitles(next);
+                            }}
+                            placeholder="Video title"
+                            className="flex-1 px-2.5 py-1 bg-gray-600 border border-gray-500 rounded text-white text-xs placeholder-gray-400 focus:ring-1 focus:ring-emerald-500 outline-none"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </DropZone>
+              )}
 
-                  <DropZone
-                    id="resource-upload"
-                    accept=".pdf,.doc,.docx,.ppt,.pptx"
-                    label="Resources (PDF, DOC, etc.)"
-                    selectedCount={resourceFiles.length}
-                    onChange={handleResourceFileChange}
-                  />
-                </>
+              {/* ── Resource upload (create, topics and sub-lessons) ── */}
+              {!editingLesson && (
+                <DropZone
+                  id="resource-upload"
+                  accept=".pdf,.doc,.docx,.ppt,.pptx"
+                  label="Resources (PDF, DOC, etc.)"
+                  selectedCount={resourceFiles.length}
+                  onChange={handleResourceFileChange}
+                />
               )}
 
               {/* ── Edit mode: manage existing + add new ── */}
