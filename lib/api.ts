@@ -266,6 +266,7 @@ export interface Lesson {
   parent_id: string | null;
   title: string;
   description: string | null;
+  sort_order: number;
   videos: LessonVideo[];
   resources: LessonResource[];
   sub_lessons: Lesson[];
@@ -443,6 +444,12 @@ export const deleteVideo = (videoId: string): Promise<{ message: string }> =>
 
 export const deleteResource = (resourceId: string): Promise<{ message: string }> =>
   apiClient(`/lessons/resources/${resourceId}`, { method: 'DELETE' });
+
+export const reorderLessons = (items: { id: string; sort_order: number }[]): Promise<{ message: string; data: null }> =>
+  apiClient('/lessons/reorder', {
+    method: 'PUT',
+    body: JSON.stringify({ items }),
+  });
 
 // Enrollments
 export interface EnrollmentUser {
