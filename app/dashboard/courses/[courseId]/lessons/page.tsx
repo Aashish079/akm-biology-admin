@@ -6,6 +6,7 @@ import Link from 'next/link';
 import {
   getCourses, getLessons, createLesson, updateLesson, deleteLesson,
   addLessonVideos, addLessonResources, deleteVideo, deleteResource, updateVideoTitle,
+  reorderLessons,
   Course, Lesson, getBunnyEmbedUrl, getStaticUrl,
 } from '@/lib/api';
 
@@ -48,6 +49,11 @@ export default function LessonsPage() {
 
   // ── Sub-lesson section expanded state ────────────────────────────────────
   const [expandedParents, setExpandedParents] = useState<Set<string>>(new Set());
+
+  // ── Drag-and-drop reorder state ───────────────────────────────────────────
+  const [draggedSub, setDraggedSub] = useState<{ parentId: string; index: number } | null>(null);
+  const [dragOverSub, setDragOverSub] = useState<{ parentId: string; index: number } | null>(null);
+  const [reorderingParentId, setReorderingParentId] = useState<string | null>(null);
 
   useEffect(() => { fetchData(); }, [courseId]);
 
@@ -230,6 +236,53 @@ export default function LessonsPage() {
     }
   };
 
+  // ── Sub-lesson drag-and-drop reorder ─────────────────────────────────────
+  const handleSubDragStart = (parentId: string, index: number) => {
+    setDraggedSub({ parentId, index });
+  };
+
+  const handleSubDragOver = (e: React.DragEvent, parentId: string, index: number) => {
+    e.preventDefault();
+    if (!draggedSub || draggedSub.parentId !== parentId) return;
+    if (dragOverSub?.parentId !== parentId || dragOverSub?.index !== index) {
+      setDragOverSub({ parentId, index });
+    }
+  };
+
+  const handleSubDrop = async (e: React.DragEvent, parentId: string, toIndex: number) => {
+    e.preventDefault();
+    if (!draggedSub || draggedSub.parentId !== parentId) return;
+    const fromIndex = draggedSub.index;
+    setDraggedSub(null);
+    setDragOverSub(null);
+    if (fromIndex === toIndex) return;
+
+    const parentLesson = lessons.find((l) => l.id === parentId);
+    if (!parentLesson) return;
+
+    // Reorder locally (optimistic)
+    const newSubs = [...parentLesson.sub_lessons];
+    const [moved] = newSubs.splice(fromIndex, 1);
+    newSubs.splice(toIndex, 0, moved);
+    setLessons((prev) => prev.map((l) => l.id === parentId ? { ...l, sub_lessons: newSubs } : l));
+
+    // Persist
+    setReorderingParentId(parentId);
+    try {
+      await reorderLessons(newSubs.map((s, i) => ({ id: s.id, sort_order: i })));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save reorder');
+      fetchData(); // rollback
+    } finally {
+      setReorderingParentId(null);
+    }
+  };
+
+  const handleSubDragEnd = () => {
+    setDraggedSub(null);
+    setDragOverSub(null);
+  };
+
   // ── Total lesson count (parents + sub-lessons) ────────────────────────────
   const totalLessons = lessons.reduce(
     (acc, l) => acc + 1 + (Array.isArray(l.sub_lessons) ? l.sub_lessons.length : 0),
@@ -261,13 +314,31 @@ export default function LessonsPage() {
   );
 
   // ── Sub-lesson row (compact) ───────────────────────────────────────────────
-  const SubLessonRow = ({ sub, parentIndex, subIndex }: { sub: Lesson; parentIndex: number; subIndex: number }) => (
-    <div className="flex items-center gap-3 pl-4 pr-3 py-3 bg-gray-750 border-t border-gray-700 hover:bg-gray-700/50 transition-colors group">
-      {/* connector line */}
-      <div className="flex-shrink-0 flex flex-col items-center self-stretch">
-        <div className="w-px flex-1 bg-gray-600" />
-        <div className="w-2 h-2 rounded-full bg-gray-500 flex-shrink-0" />
-        <div className="w-px flex-1 bg-gray-600 last:invisible" />
+  const SubLessonRow = ({
+    sub, parentIndex, subIndex, parentId, isDragging, isDragOver, onDragStart, onDragOver, onDrop, onDragEnd,
+  }: {
+    sub: Lesson; parentIndex: number; subIndex: number; parentId: string;
+    isDragging: boolean; isDragOver: boolean;
+    onDragStart: () => void;
+    onDragOver: (e: React.DragEvent) => void;
+    onDrop: (e: React.DragEvent) => void;
+    onDragEnd: () => void;
+  }) => (
+    <div
+      draggable
+      onDragStart={onDragStart}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+      onDragEnd={onDragEnd}
+      className={`flex items-center gap-3 pl-4 pr-3 py-3 border-t border-gray-700 transition-colors group cursor-grab active:cursor-grabbing select-none
+        ${isDragging ? 'opacity-40 bg-gray-700/60' : ''}
+        ${isDragOver && !isDragging ? 'bg-emerald-900/30 border-t-2 border-t-emerald-500' : 'bg-gray-750 hover:bg-gray-700/50'}`}
+    >
+      {/* drag handle */}
+      <div className="flex-shrink-0 text-gray-600 hover:text-gray-400 transition-colors cursor-grab">
+        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+          <path d="M8 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm8-12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0z" />
+        </svg>
       </div>
 
       <div className="text-xs font-mono text-gray-500 flex-shrink-0 w-8">
@@ -473,18 +544,44 @@ export default function LessonsPage() {
                 {/* ── Sub-lessons ── */}
                 {isExpanded && (lesson.sub_lessons?.length ?? 0) > 0 && (
                   <div>
+                    {reorderingParentId === lesson.id && (
+                      <div className="flex items-center gap-2 px-4 py-1.5 bg-emerald-900/20 border-t border-gray-700">
+                        <IconSpin />
+                        <span className="text-xs text-emerald-400">Saving order…</span>
+                      </div>
+                    )}
                     {(lesson.sub_lessons ?? []).map((sub, si) => (
-                      <SubLessonRow key={sub.id} sub={sub} parentIndex={index} subIndex={si} />
+                      <SubLessonRow
+                        key={sub.id}
+                        sub={sub}
+                        parentIndex={index}
+                        subIndex={si}
+                        parentId={lesson.id}
+                        isDragging={draggedSub?.parentId === lesson.id && draggedSub?.index === si}
+                        isDragOver={dragOverSub?.parentId === lesson.id && dragOverSub?.index === si}
+                        onDragStart={() => handleSubDragStart(lesson.id, si)}
+                        onDragOver={(e) => handleSubDragOver(e, lesson.id, si)}
+                        onDrop={(e) => handleSubDrop(e, lesson.id, si)}
+                        onDragEnd={handleSubDragEnd}
+                      />
                     ))}
                   </div>
                 )}
 
                 {/* ── Add sub-lesson footer ── */}
                 <div className="px-4 sm:px-5 py-2.5 border-t border-gray-700 bg-gray-800/60 flex items-center justify-between">
-                  <span className="text-xs text-gray-500">
+                  <span className="text-xs text-gray-500 flex items-center gap-2">
                     {(lesson.sub_lessons?.length ?? 0) === 0
                       ? 'No sub-lessons yet'
                       : `${lesson.sub_lessons!.length} sub-lesson${lesson.sub_lessons!.length !== 1 ? 's' : ''}`}
+                    {(lesson.sub_lessons?.length ?? 0) > 1 && (
+                      <span className="flex items-center gap-1 text-gray-600">
+                        <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
+                          <path d="M8 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm8-12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0z" />
+                        </svg>
+                        drag to reorder
+                      </span>
+                    )}
                   </span>
                   <button
                     onClick={() => openCreateSubLessonModal(lesson)}
