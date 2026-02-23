@@ -335,20 +335,17 @@ export default function LessonsPage() {
   );
 
   // ── Sub-lesson row (compact) ───────────────────────────────────────────────
-  const SubLessonRow = ({
-    sub, parentIndex, subIndex, parentId, isDragging, onDragStart, onDragOver, onDragEnd,
-  }: {
-    sub: Lesson; parentIndex: number; subIndex: number; parentId: string;
-    isDragging: boolean;
-    onDragStart: () => void;
-    onDragOver: (e: React.DragEvent<HTMLDivElement>) => void;
-    onDragEnd: () => void;
-  }) => (
+  // NOTE: intentionally NOT a React component — keeping it as a plain render
+  // helper avoids React unmounting the dragged element on every state update.
+  const renderSubLessonRow = (
+    sub: Lesson, parentIndex: number, subIndex: number, parentId: string, isDragging: boolean,
+  ) => (
     <div
+      key={sub.id}
       draggable
-      onDragStart={onDragStart}
-      onDragOver={onDragOver}
-      onDragEnd={onDragEnd}
+      onDragStart={() => handleSubDragStart(parentId, subIndex)}
+      onDragOver={(e) => handleSubRowDragOver(e, parentId, subIndex)}
+      onDragEnd={handleSubDragEnd}
       className={`flex items-center gap-3 pl-4 pr-3 py-3 border-t border-gray-700 transition-colors group cursor-grab active:cursor-grabbing select-none hover:bg-gray-700/50
         ${isDragging ? 'opacity-30' : ''}`}
     >
@@ -369,8 +366,19 @@ export default function LessonsPage() {
           <p className="text-xs text-gray-500 truncate mt-0.5">{sub.description}</p>
         )}
         <div className="flex items-center gap-3 mt-1 text-xs text-gray-500">
-          <span className="flex items-center gap-1"><IconVideo />{sub.videos.length} video{sub.videos.length !== 1 ? 's' : ''}</span>
-          <span className="flex items-center gap-1"><IconFile />{sub.resources.length} resource{sub.resources.length !== 1 ? 's' : ''}</span>
+          <span className="flex items-center gap-1">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            {sub.videos.length} video{sub.videos.length !== 1 ? 's' : ''}
+          </span>
+          <span className="flex items-center gap-1">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            {sub.resources.length} resource{sub.resources.length !== 1 ? 's' : ''}
+          </span>
         </div>
       </div>
 
@@ -577,16 +585,10 @@ export default function LessonsPage() {
                         {dragInsert?.parentId === lesson.id && dragInsert.insertBefore === si && (
                           <div className="h-0.5 bg-emerald-500 mx-3 rounded-full" />
                         )}
-                        <SubLessonRow
-                          sub={sub}
-                          parentIndex={index}
-                          subIndex={si}
-                          parentId={lesson.id}
-                          isDragging={draggedSub?.parentId === lesson.id && draggedSub?.fromIndex === si}
-                          onDragStart={() => handleSubDragStart(lesson.id, si)}
-                          onDragOver={(e) => handleSubRowDragOver(e, lesson.id, si)}
-                          onDragEnd={handleSubDragEnd}
-                        />
+                        {renderSubLessonRow(
+                          sub, index, si, lesson.id,
+                          draggedSub?.parentId === lesson.id && draggedSub?.fromIndex === si,
+                        )}
                       </div>
                     ))}
                     {/* Insertion line AFTER last item */}
