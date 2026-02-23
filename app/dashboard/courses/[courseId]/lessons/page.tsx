@@ -712,7 +712,7 @@ export default function LessonsPage() {
               )}
 
               {/* ── Resource upload (create, topics and sub-lessons) ── */}
-              {!editingLesson && (
+              {!editingLesson && parentForCreate && (
                 <DropZone
                   id="resource-upload"
                   accept=".pdf,.doc,.docx,.ppt,.pptx"
@@ -723,7 +723,7 @@ export default function LessonsPage() {
               )}
 
               {/* ── Edit mode: manage existing + add new ── */}
-              {editingLesson && (
+              {editingLesson && parentForCreate &&(
                 <div className="space-y-4">
                   {/* Existing videos */}
                   {editingLesson.videos.length > 0 && (
@@ -755,7 +755,7 @@ export default function LessonsPage() {
                   )}
 
                   {/* Existing resources */}
-                  {editingLesson.resources.length > 0 && (
+                  {editingLesson.resources.length > 0 && parentForCreate && (
                     <div>
                       <p className="text-sm font-medium text-gray-300 mb-2">Existing Resources</p>
                       <div className="space-y-1.5">
