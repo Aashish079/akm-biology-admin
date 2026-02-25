@@ -253,6 +253,14 @@ export interface LessonVideo {
   created_at: string;
 }
 
+export interface TusCredentials {
+  video_id: string;
+  tus_endpoint: string;
+  expiration_time: number;
+  signature: string;
+  library_id: string;
+}
+
 export interface LessonResource {
   id: string;
   title: string | null;
@@ -324,78 +332,100 @@ export const createLesson = async (
   return lessonRes;
 };
 
-export const addLessonVideos = (
+export const addLessonVideos = async (
   lessonId: string,
   videoFiles: File[],
   videoTitles?: string[],
   onProgress?: (percent: number) => void
 ): Promise<{ message: string; data: LessonVideo[] }> => {
   const token = typeof window !== 'undefined' ? localStorage.getItem('admin_token') : null;
-  const formData = new FormData();
-  videoFiles.forEach((file) => formData.append('video_files', file));
-  videoTitles?.forEach((title) => formData.append('video_titles', title));
+  // tus-js-client is loaded dynamically so it doesn't affect SSR bundle size.
+  const { Upload } = await import('tus-js-client');
+  const results: LessonVideo[] = [];
+  const totalFiles = videoFiles.length;
 
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    let simulationInterval: ReturnType<typeof setInterval> | null = null;
-    let currentProgress = 0;
+  for (let i = 0; i < totalFiles; i++) {
+    const file = videoFiles[i];
+    const title = videoTitles?.[i]?.trim() || file.name;
 
-    // Phase 1: Browser → Backend upload (0-70%)
-    xhr.upload.addEventListener('progress', (e) => {
-      if (e.lengthComputable && onProgress) {
-        currentProgress = Math.round((e.loaded / e.total) * 70);
-        onProgress(currentProgress);
-      }
+    // ── Step 1: Get presigned TUS credentials from backend ─────────────────
+    const credRes = await fetch(`${API_URL}/lessons/${lessonId}/videos/tus-credentials`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token && { Authorization: `Bearer ${token}` }),
+      },
+      body: JSON.stringify({ title }),
     });
+    if (!credRes.ok) {
+      const err = await credRes.json().catch(() => ({ detail: 'Failed to get upload credentials' }));
+      throw new Error(err.detail || 'Failed to get upload credentials');
+    }
+    const credJson = await credRes.json();
+    const creds: TusCredentials = credJson.data;
 
-    // Phase 2: Simulate 70-95% while backend processes to Bunny.net
-    xhr.upload.addEventListener('load', () => {
-      if (onProgress && currentProgress < 70) {
-        currentProgress = 70;
-        onProgress(70);
-      }
-      simulationInterval = setInterval(() => {
-        if (currentProgress < 95) {
-          currentProgress += 1;
-          onProgress?.(currentProgress);
+    // ── Step 2: Upload file directly from browser → Bunny.net via TUS ──────
+    await new Promise<void>((resolve, reject) => {
+      const upload = new Upload(file, {
+        endpoint: creds.tus_endpoint,
+        // Retry on transient failures: exponential back-off up to 60 s
+        retryDelays: [0, 3000, 5000, 10000, 20000, 60000, 60000],
+        headers: {
+          AuthorizationSignature: creds.signature,
+          AuthorizationExpire: String(creds.expiration_time),
+          VideoId: creds.video_id,
+          LibraryId: String(creds.library_id),
+        },
+        metadata: {
+          filetype: file.type,
+          title,
+        },
+        onProgress: (bytesUploaded, bytesTotal) => {
+          if (onProgress && bytesTotal > 0) {
+            // Split overall progress evenly across all files
+            const base = (i / totalFiles) * 100;
+            const share = (bytesUploaded / bytesTotal) * (100 / totalFiles);
+            onProgress(Math.min(99, Math.round(base + share)));
+          }
+        },
+        onSuccess: () => resolve(),
+        onError: (error) => reject(error),
+        onShouldRetry: (error, _retryAttempt) => {
+          const status = (error as any).originalResponse?.getStatus?.() ?? 0;
+          // Don't retry on 4xx client errors
+          if (status >= 400 && status < 500) return false;
+          return true;
+        },
+      });
+
+      // Resume any previous incomplete upload automatically
+      upload.findPreviousUploads().then((previousUploads) => {
+        if (previousUploads.length) {
+          upload.resumeFromPreviousUpload(previousUploads[0]);
         }
-      }, 500);
+        upload.start();
+      });
     });
 
-    xhr.addEventListener('load', () => {
-      if (simulationInterval) clearInterval(simulationInterval);
-      onProgress?.(100);
-
-      if (xhr.status >= 200 && xhr.status < 300) {
-        try {
-          resolve(JSON.parse(xhr.responseText));
-        } catch {
-          reject(new Error('Invalid response from server'));
-        }
-      } else {
-        try {
-          const error = JSON.parse(xhr.responseText);
-          reject(new Error(error.detail || 'Failed to upload videos'));
-        } catch {
-          reject(new Error(`Failed to upload videos (${xhr.status})`));
-        }
-      }
+    // ── Step 3: Confirm with backend → saves LessonVideo DB record ──────────
+    const confirmRes = await fetch(`${API_URL}/lessons/${lessonId}/videos/confirm`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token && { Authorization: `Bearer ${token}` }),
+      },
+      body: JSON.stringify({ video_id: creds.video_id, title }),
     });
+    if (!confirmRes.ok) {
+      const err = await confirmRes.json().catch(() => ({ detail: 'Failed to confirm video upload' }));
+      throw new Error(err.detail || 'Failed to confirm video upload');
+    }
+    const confirmJson = await confirmRes.json();
+    results.push(confirmJson.data);
+  }
 
-    xhr.addEventListener('error', () => {
-      if (simulationInterval) clearInterval(simulationInterval);
-      reject(new Error('Network error - please check your connection'));
-    });
-    xhr.addEventListener('timeout', () => {
-      if (simulationInterval) clearInterval(simulationInterval);
-      reject(new Error('Upload timed out - please try again'));
-    });
-
-    xhr.open('POST', `${API_URL}/lessons/${lessonId}/videos`);
-    xhr.timeout = 600000;
-    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-    xhr.send(formData);
-  });
+  onProgress?.(100);
+  return { message: 'Videos added successfully', data: results };
 };
 
 export const addLessonResources = async (
