@@ -723,7 +723,7 @@ export default function LessonsPage() {
               )}
 
               {/* ── Edit mode: manage existing + add new ── */}
-              {editingLesson && parentForCreate &&(
+              {editingLesson && (
                 <div className="space-y-4">
                   {/* Existing videos */}
                   {editingLesson.videos.length > 0 && (
@@ -755,7 +755,7 @@ export default function LessonsPage() {
                   )}
 
                   {/* Existing resources */}
-                  {editingLesson.resources.length > 0 && parentForCreate && (
+                  {editingLesson.resources.length > 0 && (
                     <div>
                       <p className="text-sm font-medium text-gray-300 mb-2">Existing Resources</p>
                       <div className="space-y-1.5">
