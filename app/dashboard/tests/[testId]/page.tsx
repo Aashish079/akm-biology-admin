@@ -10,7 +10,7 @@ import {
 
 interface FlatLesson { id: string; label: string; }
 
-const DIFFICULTIES = ['easy', 'medium', 'hard'];
+const DIFFICULTIES = ['easy', 'moderate', 'hard'];
 
 export default function TestQuestionsPage() {
   const params = useParams();
@@ -31,7 +31,7 @@ export default function TestQuestionsPage() {
     marks: 1,
     lesson_id: '',
     is_multiple_choice: false,
-    difficulty_level: 'medium',
+    difficulty_level: 'moderate',
     options: [
       { option_text: '', is_correct: false },
       { option_text: '', is_correct: false },
@@ -116,7 +116,7 @@ export default function TestQuestionsPage() {
         marks: 1,
         lesson_id: flatLessons[0]?.id || '',
         is_multiple_choice: false,
-        difficulty_level: 'medium',
+        difficulty_level: 'moderate',
         options: [
           { option_text: '', is_correct: false },
           { option_text: '', is_correct: false },
