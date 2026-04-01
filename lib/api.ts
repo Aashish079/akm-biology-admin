@@ -555,3 +555,125 @@ export const getBunnyEmbedUrl = (videoId: string): string => {
   const libraryId = process.env.NEXT_PUBLIC_BUNNY_LIBRARY_ID || '';
   return `https://iframe.mediadelivery.net/embed/${libraryId}/${videoId}`;
 };
+
+// Tests
+export interface TestLesson {
+  id: string;
+  title: string;
+  course_id: string;
+  parent_id: string | null;
+}
+
+export interface TestOption {
+  id: string;
+  option_text: string;
+  is_correct: boolean;
+  sort_order: number;
+}
+
+export interface TestQuestion {
+  id: string;
+  question_text: string;
+  marks: number;
+  is_multiple_choice: boolean;
+  difficulty_level: string | null;
+  lesson_id: string;
+  sort_order: number;
+  options: TestOption[];
+}
+
+export interface Test {
+  id: string;
+  name: string;
+  description: string | null;
+  full_marks: number;
+  pass_marks: number;
+  no_of_questions: number;
+  time_minutes: number;
+  is_active: boolean;
+  is_published: boolean;
+  current_questions_count: number;
+  current_total_marks: number;
+  lessons: TestLesson[];
+  created_at: string;
+}
+
+export interface TestDetail extends Test {
+  questions: TestQuestion[];
+}
+
+export interface TestsResponse {
+  message: string;
+  data: { tests: Test[]; pagination: Pagination };
+}
+
+export interface TestResponse {
+  message: string;
+  data: Test;
+}
+
+export interface TestDetailResponse {
+  message: string;
+  data: TestDetail;
+}
+
+export const getTests = (): Promise<TestsResponse> =>
+  apiClient('/tests?page=1&page_size=100');
+
+export const getTestDetail = (id: string): Promise<TestDetailResponse> =>
+  apiClient(`/tests/${id}`);
+
+export const createTest = (data: {
+  name: string;
+  description?: string;
+  full_marks: number;
+  pass_marks: number;
+  no_of_questions: number;
+  time_minutes: number;
+  is_active?: boolean;
+  lesson_ids?: string[];
+}): Promise<TestResponse> =>
+  apiClient('/tests', { method: 'POST', body: JSON.stringify(data) });
+
+export const updateTest = (
+  id: string,
+  data: Partial<{
+    name: string;
+    description: string;
+    full_marks: number;
+    pass_marks: number;
+    no_of_questions: number;
+    time_minutes: number;
+    is_active: boolean;
+  }>
+): Promise<TestResponse> =>
+  apiClient(`/tests/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+
+export const deleteTest = (id: string): Promise<{ message: string }> =>
+  apiClient(`/tests/${id}`, { method: 'DELETE' });
+
+export const publishTest = (id: string): Promise<TestResponse> =>
+  apiClient(`/tests/${id}/publish`, { method: 'POST' });
+
+export const unpublishTest = (id: string): Promise<TestResponse> =>
+  apiClient(`/tests/${id}/unpublish`, { method: 'POST' });
+
+export const addQuestion = (
+  testId: string,
+  data: {
+    question_text: string;
+    marks: number;
+    lesson_id: string;
+    no_of_options: number;
+    is_multiple_choice?: boolean;
+    difficulty_level?: string;
+    options: { option_text: string; is_correct: boolean }[];
+  }
+): Promise<{ message: string; data: TestQuestion }> =>
+  apiClient(`/tests/${testId}/questions`, { method: 'POST', body: JSON.stringify(data) });
+
+export const deleteQuestion = (
+  testId: string,
+  questionId: string
+): Promise<{ message: string }> =>
+  apiClient(`/tests/${testId}/questions/${questionId}`, { method: 'DELETE' });

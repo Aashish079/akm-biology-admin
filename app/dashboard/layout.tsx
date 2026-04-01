@@ -9,6 +9,7 @@ import { adminLogout } from '@/lib/api';
 const navItems = [
   { href: '/dashboard', label: 'Overview', icon: '📊' },
   { href: '/dashboard/courses', label: 'Courses', icon: '📚' },
+  { href: '/dashboard/tests', label: 'Tests', icon: '📝' },
   { href: '/dashboard/students', label: 'Students', icon: '👥' },
   { href: '/dashboard/payments', label: 'Payments', icon: '💳' },
 ];
