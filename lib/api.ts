@@ -574,6 +574,7 @@ export interface TestOption {
 export interface TestQuestion {
   id: string;
   question_text: string;
+  hint: string | null;
   marks: number;
   is_multiple_choice: boolean;
   difficulty_level: string | null;
@@ -662,6 +663,7 @@ export const addQuestion = (
   testId: string,
   data: {
     question_text: string;
+    hint?: string;
     marks: number;
     lesson_id: string;
     no_of_options: number;

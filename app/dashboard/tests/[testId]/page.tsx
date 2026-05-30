@@ -28,6 +28,7 @@ export default function TestQuestionsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [qForm, setQForm] = useState({
     question_text: '',
+    hint: '',
     marks: 1,
     lesson_id: '',
     is_multiple_choice: false,
@@ -103,6 +104,7 @@ export default function TestQuestionsPage() {
     try {
       await addQuestion(testId, {
         question_text: qForm.question_text,
+        hint: qForm.hint.trim() || undefined,
         marks: qForm.marks,
         lesson_id: qForm.lesson_id,
         no_of_options: filledOptions.length,
@@ -113,6 +115,7 @@ export default function TestQuestionsPage() {
       setShowAddForm(false);
       setQForm({
         question_text: '',
+        hint: '',
         marks: 1,
         lesson_id: flatLessons[0]?.id || '',
         is_multiple_choice: false,
@@ -218,6 +221,11 @@ export default function TestQuestionsPage() {
                   {q.difficulty_level && <span className="text-xs text-gray-500">{q.difficulty_level}</span>}
                 </div>
                 <p className="text-white text-sm font-medium leading-snug">{q.question_text}</p>
+                {q.hint && (
+                  <p className="mt-1.5 text-xs text-amber-400 italic">
+                    <span className="font-semibold not-italic">Hint:</span> {q.hint}
+                  </p>
+                )}
                 <div className="mt-3 space-y-1.5">
                   {q.options.map((opt) => (
                     <div key={opt.id} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm ${opt.is_correct ? 'bg-emerald-500/15 border border-emerald-500/30 text-emerald-300' : 'bg-gray-700/60 text-gray-300'}`}>
@@ -285,6 +293,19 @@ export default function TestQuestionsPage() {
                   rows={3}
                   className="w-full px-3 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-emerald-500 outline-none resize-none text-sm"
                   placeholder="Enter the question..."
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-300 mb-1.5">
+                  Hint <span className="text-gray-500 font-normal">(optional — shown to students after the test)</span>
+                </label>
+                <textarea
+                  value={qForm.hint}
+                  onChange={(e) => setQForm({ ...qForm, hint: e.target.value })}
+                  rows={2}
+                  className="w-full px-3 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-amber-500 outline-none resize-none text-sm"
+                  placeholder="Enter a hint to help students understand the answer..."
                 />
               </div>
 
