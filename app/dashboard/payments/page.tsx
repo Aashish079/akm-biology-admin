@@ -217,17 +217,23 @@ export default function PaymentsPage() {
           className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4"
           onClick={() => setSelectedEnrollment(null)}
         >
-          <div className="max-w-4xl w-full" onClick={(e) => e.stopPropagation()}>
-            <div className="flex justify-between items-center mb-4">
-              <div>
-                <h2 className="text-xl font-bold text-white">
+          <div
+            className="max-w-4xl w-full max-h-[90vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center gap-4 mb-4 flex-shrink-0">
+              <div className="min-w-0">
+                <h2 className="text-lg sm:text-xl font-bold text-white truncate">
                   {selectedEnrollment.user?.full_name || 'Unknown User'}
                 </h2>
-                <p className="text-gray-400">{selectedEnrollment.user?.email || 'No email'}</p>
+                <p className="text-sm sm:text-base text-gray-400 truncate">
+                  {selectedEnrollment.user?.email || 'No email'}
+                </p>
               </div>
               <button
                 onClick={() => setSelectedEnrollment(null)}
-                className="text-gray-400 hover:text-white"
+                className="text-gray-400 hover:text-white flex-shrink-0"
+                aria-label="Close image preview"
               >
                 <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path
@@ -241,16 +247,19 @@ export default function PaymentsPage() {
             </div>
 
             {selectedEnrollment.payment_proof_file && (
-              <Image
-                src={getImageUrl(selectedEnrollment.payment_proof_file) || ''}
-                alt="Payment proof"
-                width={1200}
-                height={800}
-                className="w-full rounded-lg"
-              />
+              <div className="flex-1 min-h-0 flex items-center justify-center overflow-auto">
+                <Image
+                  src={getImageUrl(selectedEnrollment.payment_proof_file) || ''}
+                  alt="Payment proof"
+                  width={1200}
+                  height={800}
+                  sizes="(max-width: 896px) 100vw, 896px"
+                  className="max-h-full max-w-full w-auto h-auto object-contain rounded-lg"
+                />
+              </div>
             )}
 
-            <div className="flex gap-3 mt-4">
+            <div className="flex flex-col sm:flex-row gap-3 mt-4 flex-shrink-0">
               <button
                 onClick={() => handleApprove(selectedEnrollment)}
                 disabled={actionLoading}
