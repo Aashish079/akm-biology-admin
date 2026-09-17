@@ -7,7 +7,7 @@ import {
   getCourses, getLessons, createLesson, updateLesson, deleteLesson,
   addLessonVideos, addLessonResources, deleteVideo, deleteResource, updateVideoTitle,
   reorderLessons,
-  Course, Lesson, getBunnyEmbedUrl, getStaticUrl,
+  Course, Lesson, getPlaybackUrl, getStaticUrl,
 } from '@/lib/api';
 
 export default function LessonsPage() {
@@ -42,6 +42,29 @@ export default function LessonsPage() {
   // ── Preview modal ────────────────────────────────────────────────────────
   const [previewLesson, setPreviewLesson] = useState<Lesson | null>(null);
   const [previewVideoIndex, setPreviewVideoIndex] = useState(0);
+  // Playback URLs are signed server-side and short-lived, so the preview has to
+  // fetch one rather than building it from a library ID.
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewUrlError, setPreviewUrlError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const video = previewLesson?.videos?.[previewVideoIndex] ?? previewLesson?.videos?.[0];
+    if (!video) {
+      setPreviewUrl(null);
+      return;
+    }
+    let cancelled = false;
+    setPreviewUrl(null);
+    setPreviewUrlError(null);
+    getPlaybackUrl(video.id)
+      .then(({ url }) => { if (!cancelled) setPreviewUrl(url); })
+      .catch((e: unknown) => {
+        if (!cancelled) {
+          setPreviewUrlError(e instanceof Error ? e.message : 'Could not load preview.');
+        }
+      });
+    return () => { cancelled = true; };
+  }, [previewLesson, previewVideoIndex]);
 
   // ── Delete confirmation ──────────────────────────────────────────────────
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
@@ -885,11 +908,18 @@ export default function LessonsPage() {
                     </div>
                   )}
                   <div className="aspect-video bg-black rounded-lg overflow-hidden">
-                    <iframe
-                      src={getBunnyEmbedUrl(previewLesson.videos[previewVideoIndex]?.video_id ?? previewLesson.videos[0].video_id)}
-                      className="w-full h-full"
-                      allowFullScreen
-                    />
+                    {previewUrl ? (
+                      <iframe
+                        src={previewUrl}
+                        className="w-full h-full"
+                        allowFullScreen
+                        referrerPolicy="strict-origin-when-cross-origin"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-sm text-gray-400">
+                        {previewUrlError ?? 'Loading preview…'}
+                      </div>
+                    )}
                   </div>
                   {previewLesson.videos[previewVideoIndex] && (
                     <p className="text-xs text-gray-500 mt-2">

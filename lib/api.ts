@@ -34,6 +34,10 @@ export async function apiClient<T = unknown>(endpoint: string, options: ApiOptio
     headers: {
       'Content-Type': 'application/json',
       ...(!skipAuth && token && { Authorization: `Bearer ${token}` }),
+      // Sent on every authenticated call, not just login/logout. The backend is
+      // moving to requiring this header on all authenticated requests; without it
+      // here the entire admin console would start 401ing.
+      ...(!skipAuth && { 'X-Device-ID': getDeviceId() }),
       ...fetchOptions.headers,
     },
   });
@@ -550,10 +554,28 @@ export const getStaticUrl = (path: string): string => {
   return `${API_URL}/static/${path}`;
 };
 
-// Bunny.net video embed URL helper
-export const getBunnyEmbedUrl = (videoId: string): string => {
-  const libraryId = process.env.NEXT_PUBLIC_BUNNY_LIBRARY_ID || '';
-  return `https://iframe.mediadelivery.net/embed/${libraryId}/${videoId}`;
+export interface PlaybackUrl {
+  url: string;
+  expires_at: number;   // unix seconds
+  ttl_seconds: number;
+}
+
+/**
+ * Fetch a short-lived signed Bunny embed URL for one video.
+ *
+ * Replaces the old getBunnyEmbedUrl, which built an unsigned, never-expiring URL
+ * from a publicly-inlined library ID. Once Bunny token authentication is enabled,
+ * unsigned URLs 403 — so the admin preview must go through this too.
+ *
+ * Admins pass the course-access check automatically, so no extra handling here.
+ * `lessonVideoId` is LessonVideo.id (our UUID), not the Bunny GUID.
+ */
+export const getPlaybackUrl = async (lessonVideoId: string): Promise<PlaybackUrl> => {
+  const res = await apiClient<{ message: string; data: PlaybackUrl }>(
+    `/lessons/videos/${lessonVideoId}/playback`,
+    { method: 'POST' }
+  );
+  return res.data;
 };
 
 // Tests
