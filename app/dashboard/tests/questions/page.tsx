@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   getTestDetail, addQuestion, deleteQuestion,
@@ -12,9 +12,9 @@ interface FlatLesson { id: string; label: string; }
 
 const DIFFICULTIES = ['easy', 'moderate', 'hard'];
 
-export default function TestQuestionsPage() {
-  const params = useParams();
-  const testId = params.testId as string;
+function TestQuestionsPageContent() {
+  const searchParams = useSearchParams();
+  const testId = searchParams.get('id') ?? '';
 
   const [test, setTest] = useState<TestDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -385,5 +385,13 @@ export default function TestQuestionsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function TestQuestionsPage() {
+  return (
+    <Suspense>
+      <TestQuestionsPageContent />
+    </Suspense>
   );
 }

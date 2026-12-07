@@ -177,7 +177,7 @@ export default function CoursesPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <Link
-                    href={`/dashboard/courses/${course.id}/lessons`}
+                    href={`/dashboard/courses/lessons?id=${course.id}`}
                     className="flex-1 py-2 text-center bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 transition-colors text-sm"
                   >
                     Lessons

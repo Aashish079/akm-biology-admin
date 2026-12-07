@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   getCourses, getLessons, createLesson, updateLesson, deleteLesson,
@@ -10,9 +10,9 @@ import {
   Course, Lesson, getPlaybackUrl, getStaticUrl,
 } from '@/lib/api';
 
-export default function LessonsPage() {
-  const params = useParams();
-  const courseId = params.courseId as string;
+function LessonsPageContent() {
+  const searchParams = useSearchParams();
+  const courseId = searchParams.get('id') ?? '';
 
   const [course, setCourse] = useState<Course | null>(null);
   const [lessons, setLessons] = useState<Lesson[]>([]);
@@ -985,5 +985,13 @@ export default function LessonsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function LessonsPage() {
+  return (
+    <Suspense>
+      <LessonsPageContent />
+    </Suspense>
   );
 }

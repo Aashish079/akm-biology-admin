@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { getStudents, verifyStudent, getEnrollments, deleteEnrollment, Student, Enrollment, Pagination } from '@/lib/api';
 import Image from 'next/image';
 
 type StatusFilter = 'all' | 'pending' | 'approved' | 'rejected';
 
-export default function StudentsPage() {
+function StudentsPageContent() {
   const searchParams = useSearchParams();
   const initialStatus = (searchParams.get('status') as StatusFilter) || 'all';
 
@@ -513,5 +513,13 @@ export default function StudentsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function StudentsPage() {
+  return (
+    <Suspense>
+      <StudentsPageContent />
+    </Suspense>
   );
 }

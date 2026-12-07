@@ -1,7 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Static export for GitHub Pages. trailingSlash emits /dashboard/index.html so
+  // Pages resolves /dashboard even though a /dashboard/ directory also exists.
+  output: 'export',
+  trailingSlash: true,
   images: {
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: 'http',
