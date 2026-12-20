@@ -578,6 +578,111 @@ export const getPlaybackUrl = async (lessonVideoId: string): Promise<PlaybackUrl
   return res.data;
 };
 
+// Playback activity (one row per embed URL handed to a student)
+export interface PlaybackGrant {
+  id: string;
+  issued_at: string;
+  user_id: string;
+  student_name: string;
+  student_email: string;
+  lesson_video_id: string;
+  video_title: string | null;
+  lesson_title: string | null;
+  course_id: string | null;
+  course_title: string | null;
+  device_id: string | null;
+  ip_address: string | null;
+  user_agent: string | null;
+}
+
+export interface PlaybackGrantsResponse {
+  message: string;
+  data: PlaybackGrant[];
+  pagination: Pagination;
+}
+
+export type ActivityFlagType = 'burst' | 'rate_cap' | 'ips' | 'devices';
+
+export interface ActivityFlag {
+  type: ActivityFlagType;
+  label: string;
+  count: number;
+  at: string;
+}
+
+export interface StudentActivity {
+  user_id: string;
+  student_name: string;
+  student_email: string;
+  is_active: boolean;
+  total_grants: number;
+  distinct_videos: number;
+  distinct_ips: number;
+  distinct_devices: number;
+  first_played: string;
+  last_played: string;
+  flags: ActivityFlag[];
+}
+
+export interface PlaybackSummary {
+  date_from: string;
+  date_to: string;
+  thresholds: {
+    distinct_videos_per_hour: number;
+    ips_per_day: number;
+    devices_per_day: number;
+    grants_per_hour: number;
+  };
+  students: StudentActivity[];
+}
+
+export interface PlaybackFilters {
+  userId?: string;
+  search?: string;
+  courseId?: string;
+  dateFrom?: string; // YYYY-MM-DD, Nepal date
+  dateTo?: string;
+}
+
+const toQuery = (params: Record<string, string | number | boolean | undefined>) => {
+  const q = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== '') q.set(k, String(v));
+  });
+  return q.toString();
+};
+
+export const getPlaybackGrants = (page: number, limit: number, f: PlaybackFilters = {}) =>
+  apiClient<PlaybackGrantsResponse>(
+    `/admin/playback/grants?${toQuery({
+      page,
+      limit,
+      user_id: f.userId,
+      search: f.search,
+      course_id: f.courseId,
+      date_from: f.dateFrom,
+      date_to: f.dateTo,
+    })}`
+  );
+
+export const getPlaybackSummary = async (f: PlaybackFilters = {}): Promise<PlaybackSummary> => {
+  const res = await apiClient<{ message: string; data: PlaybackSummary }>(
+    `/admin/playback/summary?${toQuery({ course_id: f.courseId, date_from: f.dateFrom, date_to: f.dateTo })}`
+  );
+  return res.data;
+};
+
+export const getSuspiciousActivity = async (): Promise<PlaybackSummary> => {
+  const res = await apiClient<{ message: string; data: PlaybackSummary }>('/admin/playback/suspicious');
+  return res.data;
+};
+
+export const revokeUserAccess = (userId: string) =>
+  apiClient<{ message: string }>(`/admin/users/${userId}/revoke-access`, { method: 'POST' });
+
+export const restoreUserAccess = (userId: string) =>
+  apiClient<{ message: string }>(`/admin/users/${userId}/restore-access`, { method: 'POST' });
+
 // Tests
 export interface TestLesson {
   id: string;
