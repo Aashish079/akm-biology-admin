@@ -601,10 +601,12 @@ export interface PlaybackGrantsResponse {
   pagination: Pagination;
 }
 
-export type ActivityFlagType = 'burst' | 'rate_cap' | 'ips' | 'devices';
+export type ActivityFlagType = 'skimming' | 'new_videos' | 'device_switching' | 'many_devices' | 'rate_cap';
 
 export interface ActivityFlag {
   type: ActivityFlagType;
+  /** review: strong enough to consider revoking. info: context only. */
+  severity: 'review' | 'info';
   label: string;
   count: number;
   at: string;
@@ -617,6 +619,7 @@ export interface StudentActivity {
   is_active: boolean;
   total_grants: number;
   distinct_videos: number;
+  new_videos: number;
   distinct_ips: number;
   distinct_devices: number;
   first_played: string;
@@ -628,9 +631,11 @@ export interface PlaybackSummary {
   date_from: string;
   date_to: string;
   thresholds: {
-    distinct_videos_per_hour: number;
-    ips_per_day: number;
-    devices_per_day: number;
+    skims_per_day: number;
+    skim_seconds: number;
+    new_videos_per_day: number;
+    device_switches_per_day: number;
+    devices_total: number;
     grants_per_hour: number;
   };
   students: StudentActivity[];

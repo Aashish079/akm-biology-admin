@@ -11,11 +11,15 @@ import {
 } from '@/lib/api';
 
 export const FLAG_STYLES: Record<ActivityFlagType, { icon: string; className: string }> = {
-  burst: { icon: '⚡', className: 'bg-red-500/15 text-red-300 border-red-500/40' },
-  rate_cap: { icon: '⛔', className: 'bg-orange-500/15 text-orange-300 border-orange-500/40' },
-  ips: { icon: '🌐', className: 'bg-yellow-500/15 text-yellow-300 border-yellow-500/40' },
-  devices: { icon: '📱', className: 'bg-purple-500/15 text-purple-300 border-purple-500/40' },
+  skimming: { icon: '⚡', className: 'bg-red-500/15 text-red-300 border-red-500/40' },
+  new_videos: { icon: '📥', className: 'bg-orange-500/15 text-orange-300 border-orange-500/40' },
+  device_switching: { icon: '🔁', className: 'bg-purple-500/15 text-purple-300 border-purple-500/40' },
+  // Info-only flags: context, never a reason to revoke on their own.
+  many_devices: { icon: '📱', className: 'bg-gray-700/60 text-gray-400 border-gray-600' },
+  rate_cap: { icon: '⛔', className: 'bg-gray-700/60 text-gray-400 border-gray-600' },
 };
+
+export const reviewFlagCount = (s: StudentActivity) => s.flags.filter((f) => f.severity === 'review').length;
 
 export const formatDateTime = (iso: string) =>
   new Date(iso).toLocaleString('en-GB', {
@@ -26,13 +30,14 @@ export const formatDateTime = (iso: string) =>
     minute: '2-digit',
   });
 
-export function FlagChips({ student }: { student: StudentActivity }) {
+export function FlagChips({ student, reviewOnly = false }: { student: StudentActivity; reviewOnly?: boolean }) {
+  const flags = reviewOnly ? student.flags.filter((f) => f.severity === 'review') : student.flags;
   return (
     <div className="flex flex-wrap gap-2">
-      {student.flags.map((f) => (
+      {flags.map((f) => (
         <span
           key={f.type}
-          title={`Around ${formatDateTime(f.at)} (Nepal time)`}
+          title={`${f.severity === 'review' ? 'Needs review' : 'Info only'} · around ${formatDateTime(f.at)} (Nepal time)`}
           className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-xs ${FLAG_STYLES[f.type].className}`}
         >
           <span>{FLAG_STYLES[f.type].icon}</span>
@@ -196,10 +201,10 @@ export default function SuspiciousActivityAlert({ onChange }: { onChange?: () =>
               <p className="text-white font-medium truncate">{s.student_name}</p>
               <p className="text-gray-400 text-xs truncate mb-2">
                 {s.student_name !== s.student_email && `${s.student_email} · `}
-                {s.distinct_videos} videos · {s.distinct_ips} IPs · {s.distinct_devices} devices ·
+                {s.new_videos} new of {s.distinct_videos} videos · {s.distinct_ips} IPs · {s.distinct_devices} devices ·
                 last played {formatDateTime(s.last_played)}
               </p>
-              <FlagChips student={s} />
+              <FlagChips student={s} reviewOnly />
             </div>
             <div className="flex gap-2 shrink-0">
               <Link

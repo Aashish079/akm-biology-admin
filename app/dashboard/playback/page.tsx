@@ -13,7 +13,7 @@ import {
   getPlaybackSummary,
   restoreUserAccess,
 } from '@/lib/api';
-import { FlagChips, RevokeAccessModal, formatDateTime } from './SuspiciousActivity';
+import { FlagChips, RevokeAccessModal, formatDateTime, reviewFlagCount } from './SuspiciousActivity';
 
 const PAGE_SIZE = 25;
 
@@ -106,13 +106,13 @@ function PlaybackContent() {
     const term = debouncedSearch.toLowerCase();
     return (summary?.students ?? []).filter(
       (s) =>
-        (!onlyFlagged || s.flags.length > 0) &&
+        (!onlyFlagged || reviewFlagCount(s) > 0) &&
         (!term || s.student_name.toLowerCase().includes(term) || s.student_email.toLowerCase().includes(term))
     );
   }, [summary, debouncedSearch, onlyFlagged]);
 
   const selectedStudent = summary?.students.find((s) => s.user_id === selectedUserId) ?? null;
-  const flaggedCount = summary?.students.filter((s) => s.flags.length > 0).length ?? 0;
+  const flaggedCount = summary?.students.filter((s) => reviewFlagCount(s) > 0).length ?? 0;
 
   const viewStudentLog = (userId: string) => {
     setTab('log');
@@ -224,7 +224,7 @@ function PlaybackContent() {
             >
               {key === 'students' ? `Students${summary ? ` (${summary.students.length})` : ''}` : 'Playback log'}
               {key === 'students' && flaggedCount > 0 && (
-                <span className="ml-2 px-1.5 py-0.5 rounded bg-red-500 text-white text-xs">{flaggedCount} flagged</span>
+                <span className="ml-2 px-1.5 py-0.5 rounded bg-red-500 text-white text-xs">{flaggedCount} to review</span>
               )}
             </button>
           ))}
@@ -237,7 +237,7 @@ function PlaybackContent() {
               onChange={(e) => setOnlyFlagged(e.target.checked)}
               className="accent-red-500"
             />
-            Only flagged students
+            Only students to review
           </label>
         )}
       </div>
@@ -266,7 +266,7 @@ function PlaybackContent() {
               <table className="w-full">
                 <thead className="bg-gray-700">
                   <tr>
-                    {['Student', 'Plays', 'Videos', 'IPs', 'Devices', 'Last played', 'Flags', ''].map((h) => (
+                    {['Student', 'Plays', 'New / videos', 'IPs', 'Devices', 'Last played', 'Flags', ''].map((h) => (
                       <th key={h} className="px-4 py-3 text-left text-sm font-medium text-gray-300 whitespace-nowrap">
                         {h}
                       </th>
@@ -275,7 +275,7 @@ function PlaybackContent() {
                 </thead>
                 <tbody className="divide-y divide-gray-700">
                   {students.map((s) => (
-                    <tr key={s.user_id} className={s.flags.length ? 'bg-red-500/5' : ''}>
+                    <tr key={s.user_id} className={reviewFlagCount(s) ? 'bg-red-500/5' : ''}>
                       <td className="px-4 py-3">
                         <p className="text-white font-medium">{s.student_name}</p>
                         {s.student_name !== s.student_email && (
@@ -288,7 +288,9 @@ function PlaybackContent() {
                         )}
                       </td>
                       <td className="px-4 py-3 text-gray-300">{s.total_grants}</td>
-                      <td className="px-4 py-3 text-gray-300">{s.distinct_videos}</td>
+                      <td className="px-4 py-3 text-gray-300">
+                        {s.new_videos} <span className="text-gray-500">/ {s.distinct_videos}</span>
+                      </td>
                       <td className="px-4 py-3 text-gray-300">{s.distinct_ips}</td>
                       <td className="px-4 py-3 text-gray-300">{s.distinct_devices}</td>
                       <td className="px-4 py-3 text-gray-400 text-sm whitespace-nowrap">{formatDateTime(s.last_played)}</td>
@@ -313,11 +315,20 @@ function PlaybackContent() {
             </div>
           )}
           {t && (
-            <p className="text-gray-500 text-xs mt-4">
-              Flags: ⚡ {t.distinct_videos_per_hour}+ different videos in one hour · ⛔ reached the{' '}
-              {t.grants_per_hour}-per-hour playback limit · 🌐 {t.ips_per_day}+ IP addresses in one day · 📱{' '}
-              {t.devices_per_day}+ devices in one day. Days are Nepal time. Admin previews are excluded.
-            </p>
+            <div className="text-gray-500 text-xs mt-4 space-y-1">
+              <p>
+                <span className="text-red-300">Needs review</span> (shown on the dashboard): ⚡ {t.skims_per_day}+ new
+                videos each left within {Math.max(1, Math.round(t.skim_seconds / 60))} min in one day · 📥{' '}
+                {t.new_videos_per_day}+ new videos in one day · 🔁 switched devices {t.device_switches_per_day}+ times in
+                one day.
+              </p>
+              <p>
+                <span className="text-gray-400">Info only</span>: 📱 {t.devices_total}+ devices in the period · ⛔ reached
+                the {t.grants_per_hour}-per-hour playback limit. &quot;New&quot; means the student had never opened that
+                video before, so rewatching and revision never count. IP changes are normal on mobile data and never flag
+                anyone. Days are Nepal time; admin previews are excluded.
+              </p>
+            </div>
           )}
         </>
       ) : (
