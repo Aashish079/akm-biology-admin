@@ -344,8 +344,29 @@ function PlaybackContent() {
                 </p>
                 {selectedStudent && (
                   <>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm mt-1 mb-2">
+                      {selectedStudent.student_phone ? (
+                        <a
+                          href={`tel:${selectedStudent.student_phone}`}
+                          className="inline-flex items-center gap-1.5 text-emerald-400 hover:text-emerald-300"
+                          title="Call student"
+                        >
+                          <span>📞</span>
+                          {selectedStudent.student_phone}
+                        </a>
+                      ) : (
+                        <span className="text-gray-500">📞 No phone number on file</span>
+                      )}
+                      <a
+                        href={`mailto:${selectedStudent.student_email}`}
+                        className="inline-flex items-center gap-1.5 text-gray-300 hover:text-white"
+                      >
+                        <span>✉️</span>
+                        {selectedStudent.student_email}
+                      </a>
+                    </div>
                     <p className="text-gray-400 text-xs mb-2">
-                      {selectedStudent.student_email} · {selectedStudent.total_grants} plays ·{' '}
+                      {selectedStudent.total_grants} plays ·{' '}
                       {selectedStudent.distinct_videos} videos · {selectedStudent.distinct_ips} IPs ·{' '}
                       {selectedStudent.distinct_devices} devices
                     </p>

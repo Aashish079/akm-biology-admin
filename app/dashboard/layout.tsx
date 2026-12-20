@@ -46,7 +46,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }
 
   return (
-    <div className="min-h-screen bg-gray-900 flex">
+    // h-screen + overflow-auto on <main> makes <main> the scroll container, so
+    // the sidebar stays put and `sticky` children of a page work.
+    <div className="h-screen bg-gray-900 flex overflow-hidden">
       {/* Sidebar */}
       <aside
         className={`${

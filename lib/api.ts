@@ -44,7 +44,11 @@ export async function apiClient<T = unknown>(endpoint: string, options: ApiOptio
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ detail: 'An error occurred' }));
-    throw new Error(error.detail || `API Error: ${response.status}`);
+    // FastAPI validation errors (422) send detail as a list of {msg, loc} objects.
+    const detail = Array.isArray(error.detail)
+      ? error.detail.map((d: { msg?: string }) => d.msg).filter(Boolean).join('; ')
+      : error.detail;
+    throw new Error(detail || `API Error: ${response.status}`);
   }
 
   return response.json();
@@ -616,6 +620,7 @@ export interface StudentActivity {
   user_id: string;
   student_name: string;
   student_email: string;
+  student_phone: string | null;
   is_active: boolean;
   total_grants: number;
   distinct_videos: number;

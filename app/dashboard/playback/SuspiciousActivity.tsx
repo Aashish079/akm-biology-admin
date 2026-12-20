@@ -120,7 +120,13 @@ export function RevokeAccessModal({
  * Dashboard alert: lists active students flagged in the last few days and
  * prompts the admin to review or revoke. Renders nothing when all is clear.
  */
-export default function SuspiciousActivityAlert({ onChange }: { onChange?: () => void }) {
+export default function SuspiciousActivityAlert({
+  onChange,
+  className = '',
+}: {
+  onChange?: () => void;
+  className?: string;
+}) {
   const [data, setData] = useState<PlaybackSummary | null>(null);
   const [error, setError] = useState('');
   const [revoking, setRevoking] = useState<StudentActivity | null>(null);
@@ -166,8 +172,10 @@ export default function SuspiciousActivityAlert({ onChange }: { onChange?: () =>
   }
 
   return (
-    <div className="bg-red-500/10 border border-red-500/50 rounded-xl p-6 mb-8">
-      <div className="flex items-start justify-between gap-4 mb-4">
+    // Fills the space it is given; only the student list scrolls, so the heading
+    // and "All activity" link stay visible. min-h keeps it usable on short screens.
+    <div className={`bg-red-500/10 border border-red-500/50 rounded-xl p-6 flex flex-col min-h-[18rem] ${className}`}>
+      <div className="flex items-start justify-between gap-4 mb-4 shrink-0">
         <div className="flex items-start gap-3">
           <span className="text-2xl">🚨</span>
           <div>
@@ -189,9 +197,9 @@ export default function SuspiciousActivityAlert({ onChange }: { onChange?: () =>
         </Link>
       </div>
 
-      {notice && <p className="text-emerald-400 text-sm mb-3">{notice}</p>}
+      {notice && <p className="text-emerald-400 text-sm mb-3 shrink-0">{notice}</p>}
 
-      <div className="space-y-3">
+      <div className="flex-1 min-h-0 space-y-3 overflow-y-auto pr-1 -mr-1 [scrollbar-color:#4b5563_transparent]">
         {flagged.map((s) => (
           <div
             key={s.user_id}

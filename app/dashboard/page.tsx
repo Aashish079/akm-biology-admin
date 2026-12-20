@@ -74,17 +74,20 @@ export default function DashboardPage() {
   ];
 
   return (
-    <div>
-      <div className="mb-8">
+    // Fills <main> exactly: header and stats on top, the alert takes the rest
+    // and scrolls inside itself, so the page doesn't scroll at all.
+    <div className="h-full flex flex-col">
+      <div className="mb-4 shrink-0">
         <h1 className="text-3xl font-bold text-white">Dashboard</h1>
         <p className="text-gray-400 mt-2">Welcome to the AKM Biology Admin Panel</p>
       </div>
 
-      {/* Flagged playback first: it may need action now */}
-      <SuspiciousActivityAlert />
-
+      {/* Stats + quick actions stay pinned while the alerts below scroll.
+          -mx-8/px-8 stretch the background over <main>'s padding so scrolled
+          content doesn't show through at the sides. */}
+      <div className="sticky top-0 z-20 -mx-8 px-8 pt-4 pb-6 bg-gray-900 shrink-0">
       {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
         {statCards.map((stat) => (
           <Link
             key={stat.label}
@@ -155,6 +158,9 @@ export default function DashboardPage() {
           </Link>
         </div>
       </div>
+      </div>
+
+      <SuspiciousActivityAlert className="flex-1" />
     </div>
   );
 }
